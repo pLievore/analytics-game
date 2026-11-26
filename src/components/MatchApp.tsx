@@ -24,6 +24,14 @@ const DEFAULT_EVENT: EventInfo = {
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? '';
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** O Dorian já tem boneco oficial na sala; o formulário não oferece outro para ele. */
+const isDorianName = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .split(/\s+/)
+    .includes('dorian');
 
 export default function MatchApp() {
   const room = useRef<RoomHandle>(null);
@@ -120,7 +128,8 @@ export default function MatchApp() {
         break;
       case 'waiting':
         if (prev === 'form') {
-          say('registered', { nome }, true);
+          const iAmDorian = !!status?.people.some((p) => p.pid === me?.me.pid && p.dorian);
+          say(iAmDorian ? 'boss' : 'registered', { nome }, true);
           room.current?.celebrate();
           chime();
         } else say('waiting', { nome });
@@ -562,13 +571,17 @@ function RegisterForm({ initial, event, onDone, onCancel, onClosed, onWishFocus,
         </div>
         <div className="field">
           <span className="field__label">Seu bonequinho na festa</span>
-          <AvatarPicker
-            look={look}
-            onChange={(l) => {
-              setLook(l);
-              onLookChange();
-            }}
-          />
+          {isDorianName(name) ? (
+            <p className="callout">Bonjour, chefe! 😎 Você já tem o seu bonequinho oficial na sala: é o Dorian loiro de suéter natalino.</p>
+          ) : (
+            <AvatarPicker
+              look={look}
+              onChange={(l) => {
+                setLook(l);
+                onLookChange();
+              }}
+            />
+          )}
         </div>
         {!editing && (
           <label className="check" htmlFor="f-consent">

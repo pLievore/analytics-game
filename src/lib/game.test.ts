@@ -7,7 +7,7 @@ import {
   cleanWish,
   formatPhone,
   giftTargetIndex,
-  isDj,
+  nameMatches,
   normalizePhone,
   planGroups,
   resultFor,
@@ -123,16 +123,20 @@ test('normalizePhone e formatPhone', () => {
   assert.equal(formatPhone('1134567890'), '(11) 3456-7890');
 });
 
-test('isDj reconhece o Felipe Bressane de vários jeitos', () => {
-  const list = ['Felipe Bressane'];
-  assert.ok(isDj('Felipe Bressane', list));
-  assert.ok(isDj('felipe  bressane', list));
-  assert.ok(isDj('Felipe Augusto Bressane', list));
-  assert.ok(isDj('FÉLIPE BRESSANE', list));
-  assert.ok(!isDj('Felipe Souza', list));
-  assert.ok(!isDj('Ana Bressane', list));
-  assert.ok(!isDj('Felipe', list));
-  assert.ok(!isDj('Felipe Bressane', ['']));
+test('nameMatches reconhece o Felipe Bressane (DJ) e o Dorian de vários jeitos', () => {
+  const dj = ['Felipe Bressane'];
+  assert.ok(nameMatches('Felipe Bressane', dj));
+  assert.ok(nameMatches('felipe  bressane', dj));
+  assert.ok(nameMatches('Felipe Augusto Bressane', dj));
+  assert.ok(nameMatches('FÉLIPE BRESSANE', dj));
+  assert.ok(!nameMatches('Felipe Souza', dj));
+  assert.ok(!nameMatches('Ana Bressane', dj));
+  assert.ok(!nameMatches('Felipe', dj));
+  assert.ok(!nameMatches('Felipe Bressane', ['']));
+  const boss = ['Dorian'];
+  assert.ok(nameMatches('Dorian', boss));
+  assert.ok(nameMatches('dorian martin', boss));
+  assert.ok(!nameMatches('Doriana Silva', boss));
 });
 
 test('sameFirstName ignora acento e maiúscula', () => {

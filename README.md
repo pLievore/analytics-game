@@ -21,6 +21,7 @@ Com menos de 20 duplas, o sorteio escolhe as frases mantendo a proporção do pl
 - Cada pessoa cadastrada aparece com o próprio bonequinho na sala, junto com o Dorian, para todo mundo.
 - Os bonecos interagem entre si: conversam com balõezinhos (coração, nota musical, risada, presente...) e batem as mãos. Quando tem festa, dançam juntos.
 - **DJ:** quando alguém com "Felipe" e "Bressane" no nome se cadastra, ele chega com uma caixa de som grande e requebra até o chão. Todo mundo dança junto, mais tranquilo, e o Dorian comenta. Para trocar quem é o DJ, use a variável `DJ_NAMES` (nomes separados por vírgula).
+- **Dorian:** o cadastro dele não cria um segundo boneco. Ele usa o Dorian oficial da sala, com a setinha verde no celular dele. Quem é reconhecido como Dorian fica na variável `DORIAN_NAMES`.
 - **🎉 Modo festa:** o botão da tela inicial (e o 🎉 no topo) faz todo mundo pular, dançar e falar. Vale só para quem apertou. Com o som ligado, entra uma batida.
 
 ## Rodar no computador

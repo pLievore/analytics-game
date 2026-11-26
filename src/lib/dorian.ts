@@ -22,7 +22,8 @@ export type DorianMoment =
   | 'dj'
   | 'party'
   | 'crazy'
-  | 'crazyOff';
+  | 'crazyOff'
+  | 'boss';
 
 export const DORIAN_LINES: Record<DorianMoment, string[]> = {
   welcome: [
@@ -102,6 +103,11 @@ export const DORIAN_LINES: Record<DorianMoment, string[]> = {
     'Isso não estava no backlog... mas eu aprovo!',
   ],
   crazyOff: ['Ufa! Acabou a festa... por enquanto. Voltem ao trrabalho! 😄'],
+  // o próprio Dorian acabou de se cadastrar
+  boss: [
+    'Voilà! Eu mesmo me cadastrrei. O chefe também quer prresente, mon ami! 🎁',
+    'Merci, merci! Agorra eu sou o Dorian da sala e da festa. Desáfio duplo!',
+  ],
 };
 
 export function dorianLine(moment: DorianMoment, vars: Record<string, string> = {}, avoid = ''): string {

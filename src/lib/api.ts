@@ -1,6 +1,6 @@
 // Montagem das respostas da API a partir do que está guardado.
 
-import { adminGroups, firstName, formatPhone, isDj, MAX_PEOPLE, resultFor } from './game.ts';
+import { adminGroups, firstName, formatPhone, MAX_PEOPLE, nameMatches, resultFor } from './game.ts';
 import { eventInfo } from './server.ts';
 import type { Store } from './store.ts';
 import type { AdminState, Draw, MeResponse, Participant, Phase } from './types.ts';
@@ -20,13 +20,16 @@ export function meResponse(p: Participant, draw: Draw | null, all: readonly Part
 
 // Quem ganha a caixa de som. Dá para trocar pela variável DJ_NAMES (nomes separados por vírgula).
 const DJ_NAMES = (process.env.DJ_NAMES ?? 'Felipe Bressane').split(',');
+// O cadastro do Dorian vira o próprio Dorian da sala (nada de dois bonecos dele). Variável DORIAN_NAMES.
+const DORIAN_NAMES = (process.env.DORIAN_NAMES ?? 'Dorian').split(',');
 
 export function publicPeople(all: readonly Participant[]) {
   return all.map((p) => ({
     pid: p.pid,
     firstName: firstName(p.name),
     look: p.look,
-    ...(isDj(p.name, DJ_NAMES) ? { dj: true } : {}),
+    ...(nameMatches(p.name, DJ_NAMES) ? { dj: true } : {}),
+    ...(nameMatches(p.name, DORIAN_NAMES) ? { dorian: true } : {}),
   }));
 }
 

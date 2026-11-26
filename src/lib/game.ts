@@ -185,10 +185,10 @@ export function foldText(s: string): string {
 }
 
 /**
- * DJ da festa: cada item da lista é um nome, e todas as palavras dele precisam
- * estar no nome cadastrado (sem diferenciar acento e maiúscula).
+ * Reconhece pessoas especiais (o DJ, o Dorian): cada item da lista é um nome, e todas
+ * as palavras dele precisam estar no nome cadastrado (sem diferenciar acento e maiúscula).
  */
-export function isDj(name: string, list: readonly string[]): boolean {
+export function nameMatches(name: string, list: readonly string[]): boolean {
   const words = new Set(foldText(cleanName(name)).split(' '));
   return list.some((entry) => {
     const need = foldText(entry).split(/\s+/).filter(Boolean);

@@ -197,6 +197,7 @@ export class RoomEngine {
   private actors = new Map<string, Actor>();
   private dorian: Actor;
   private myPid: string | null = null;
+  private dorianPid: string | null = null; // cadastro do próprio Dorian, se ele já entrou
   private raf = 0;
   private last = 0;
   private t = 0;
@@ -251,8 +252,11 @@ export class RoomEngine {
 
   setPeople(list: PublicPerson[]) {
     const keep = new Set<string>([DORIAN_ID]);
+    // o cadastro do Dorian não ganha boneco: ele já é o Dorian da sala
+    this.dorianPid = list.find((p) => p.dorian)?.pid ?? null;
     // a sala tem 46 pisos livres: cabe todo mundo (máx. 41 pessoas) + o Dorian
     for (const p of list.slice(0, 45)) {
+      if (p.dorian) continue;
       keep.add(p.pid);
       const dj = !!p.dj;
       const lookKey = JSON.stringify([p.look, dj]);
@@ -777,7 +781,8 @@ export class RoomEngine {
         c.drawImage(img, x - ax, y - ANCHOR_Y - jump);
       }
       c.globalAlpha = 1;
-      if (a.id === this.myPid) {
+      const isMe = a.id === this.myPid || (a.isDorian && this.myPid !== null && this.myPid === this.dorianPid);
+      if (isMe) {
         const bounce = Math.round(Math.sin(now * 6) * 1.5);
         c.drawImage(this.arrow, x - 4, y - ANCHOR_Y - 9 + bounce);
       }
@@ -836,9 +841,11 @@ export class RoomEngine {
       b.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
       this.ui.tail.style.left = `${Math.round(Math.max(10, Math.min(bw - 16, headX - left - 5)))}px`;
     }
-    // a etiqueta acompanha o Dorian sempre; só some enquanto ele fala
+    // a etiqueta acompanha o Dorian sempre; só some enquanto ele fala.
+    // No celular do próprio Dorian ela sobe um pouco para não cobrir a setinha verde.
     const tag = this.ui.dorianTag;
-    tag.style.transform = `translate(${Math.round(headX - tag.offsetWidth / 2)}px, ${Math.round(headY - tag.offsetHeight - 2)}px)`;
+    const lift = this.myPid !== null && this.myPid === this.dorianPid ? 11 * scale : 0;
+    tag.style.transform = `translate(${Math.round(headX - tag.offsetWidth / 2)}px, ${Math.round(headY - tag.offsetHeight - 2 - lift)}px)`;
     tag.style.opacity = s ? '0' : '1';
 
     // falas do modo festa em cima de cada um

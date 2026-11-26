@@ -46,6 +46,7 @@ export interface PublicPerson {
   firstName: string;
   look: Look;
   dj?: boolean; // DJ da festa: chega com a caixa de som e requebra até o chão
+  dorian?: boolean; // é o próprio Dorian: usa o boneco oficial dele, sem criar outro
 }
 
 export interface EventInfo {
