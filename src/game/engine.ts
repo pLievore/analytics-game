@@ -6,7 +6,7 @@ import { ANCHOR_Y, buildAvatar, type AvatarSprite, type DanceFrame, type FrontFr
 import { EMOTE_PAIRS, makeEmotes, makeNote, makeSpark, makeSpot, type EmoteKind } from './fx';
 import { CONFETTI_COLORS, LIGHT_COLORS, OUTLINE, ROOM } from './palette';
 import { Pix } from './pix';
-import { H, NI, NJ, renderRoom, screenToTile, tileCenter, W, walkable, type RoomArt } from './room';
+import { H, NI, NJ, onRug, renderRoom, RUG, screenToTile, tileCenter, W, walkable, type RoomArt } from './room';
 
 type Tile = { i: number; j: number };
 
@@ -33,14 +33,17 @@ interface Actor {
   emote: { kind: EmoteKind; at: number; until: number } | null;
   highfive: number;
   phase: number; // em que tempo da batida entra na dança
+  jump: number; // pulinho do modo festa, para a etiqueta acompanhar
+  tagEl: HTMLElement | null; // etiqueta com o nome
+  tagMe: boolean;
 }
 
 export interface RoomUi {
   bubble: HTMLElement;
   bubbleText: HTMLElement;
   tail: HTMLElement;
-  dorianTag: HTMLElement;
-  tip: HTMLElement;
+  dorianTag: HTMLElement; // etiqueta "★ Dorian"
+  names: HTMLElement; // onde ficam as etiquetas com o nome de cada um
   chatter: HTMLElement[]; // balõezinhos de fala do modo festa
 }
 
@@ -100,7 +103,6 @@ const BEAT = 0.4; // segundos por batida (150 bpm, o mesmo da musiquinha)
 const DJ_STEPS: DanceFrame[] = ['up1', 'up2', 'mid1', 'mid2', 'low1', 'low2', 'low1', 'low2', 'mid1', 'mid2'];
 const SPOT_COLORS = ['#00eb5e', '#17ccf9', '#ff7375'];
 const NOTE_COLORS = ['#ffdc37', '#00eb5e', '#17ccf9', '#ff7375'];
-const onRug = (t: Tile) => t.i >= 2 && t.i <= 4 && t.j >= 2 && t.j <= 4;
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
@@ -207,7 +209,6 @@ export class RoomEngine {
   private floaters: Floater[] = [];
   private sparks: { x: number; y: number; born: number }[] = [];
   private mark: (Tile & { until: number }) | null = null;
-  private tip: { id: string; until: number } | null = null;
   private reduced = false;
   private populated = false;
   private party = false; // o DJ está na sala
@@ -232,8 +233,9 @@ export class RoomEngine {
       this.flakes.push({ x: rand(0, W), y: rand(0, H), v: rand(7, 16), drift: rand(2, 6), phase: rand(0, 6), s: Math.random() < 0.18 ? 2 : 1 });
     }
     for (let k = 0; k < 40; k++) this.stars.push({ x: Math.floor(rand(0, W)), y: Math.floor(rand(0, 120)), p: rand(0, 6) });
-    this.dorian = this.newActor(DORIAN_ID, 'Dorian', buildAvatar('dorian'), { i: 3, j: 2 }, true);
+    this.dorian = this.newActor(DORIAN_ID, 'Dorian', buildAvatar('dorian'), { i: 4, j: 3 }, true);
     this.dorian.alpha = 1;
+    this.dorian.tagEl = ui.dorianTag;
     this.actors.set(DORIAN_ID, this.dorian);
   }
 
@@ -246,6 +248,7 @@ export class RoomEngine {
   stop() {
     cancelAnimationFrame(this.raf);
     this.canvas.removeEventListener('pointerdown', this.onPointer);
+    for (const a of this.actors.values()) if (!a.isDorian) a.tagEl?.remove(); // etiquetas criadas por este motor
   }
 
   // ---------- API usada pela página ----------
@@ -254,30 +257,41 @@ export class RoomEngine {
     const keep = new Set<string>([DORIAN_ID]);
     // o cadastro do Dorian não ganha boneco: ele já é o Dorian da sala
     this.dorianPid = list.find((p) => p.dorian)?.pid ?? null;
-    // a sala tem 46 pisos livres: cabe todo mundo (máx. 41 pessoas) + o Dorian
-    for (const p of list.slice(0, 45)) {
+    // a sala tem 78 pisos livres: cabe todo mundo (máx. 41 pessoas) + o Dorian
+    for (const p of list.slice(0, 60)) {
       if (p.dorian) continue;
       keep.add(p.pid);
       const dj = !!p.dj;
       const lookKey = JSON.stringify([p.look, dj]);
       const ex = this.actors.get(p.pid);
       if (ex) {
+        const changed = ex.name !== p.firstName || ex.dj !== dj;
         ex.name = p.firstName;
         if (ex.lookKey !== lookKey) {
           ex.sprite = buildAvatar(p.look, { dj });
           ex.lookKey = lookKey;
           ex.dj = dj;
         }
+        if (changed && ex.tagEl) {
+          ex.tagEl.className = dj ? 'name name--dj' : 'name';
+          ex.tagEl.textContent = dj ? `🔊 ${ex.name}` : ex.name;
+          ex.tagMe = false;
+        }
         continue;
       }
-      const spot = (dj && this.freeTile(onRug)) || this.freeTile() || { i: 6, j: 6 };
+      const spot = (dj && this.freeTile(onRug)) || this.freeTile() || { i: 8, j: 8 };
       const a = this.newActor(p.pid, p.firstName, buildAvatar(p.look, { dj }), spot, false);
       a.lookKey = lookKey;
       a.dj = dj;
       if (!this.populated) a.alpha = 1; // quem já estava na festa aparece direto; só quem chega depois surge aos poucos
+      this.makeTag(a);
       this.actors.set(p.pid, a);
     }
-    for (const id of [...this.actors.keys()]) if (!keep.has(id)) this.actors.delete(id);
+    for (const [id, a] of [...this.actors.entries()]) {
+      if (keep.has(id)) continue;
+      a.tagEl?.remove();
+      this.actors.delete(id);
+    }
     if (list.length) this.populated = true;
     this.party = [...this.actors.values()].some((a) => a.dj);
   }
@@ -351,7 +365,20 @@ export class RoomEngine {
       emote: null,
       highfive: 0,
       phase: Math.random() < 0.5 ? 0 : 1,
+      jump: 0,
+      tagEl: null,
+      tagMe: false,
     };
+  }
+
+  /** Cria a etiqueta com o primeiro nome em cima do boneco. */
+  private makeTag(a: Actor) {
+    const el = document.createElement('span');
+    el.className = a.dj ? 'name name--dj' : 'name';
+    el.textContent = a.dj ? `🔊 ${a.name}` : a.name;
+    el.style.opacity = '0';
+    this.ui.names.appendChild(el);
+    a.tagEl = el;
   }
 
   private isSpeaking() {
@@ -501,8 +528,10 @@ export class RoomEngine {
           a.wave = 1;
           this.onDorianTap?.();
         } else {
-          this.tip = { id: a.id, until: this.t + 2.5 };
-          this.ui.tip.textContent = a.id === this.myPid ? `${a.name} (você)` : a.dj ? `${a.name} 🔊` : a.name;
+          // tocou num boneco: ele acena e solta um balãozinho
+          if (!a.dj) a.wave = 0.9;
+          a.emote = { kind: a.dj ? 'note' : pick(['heart', 'star', 'laugh', 'gift'] as const), at: this.t, until: this.t + 1.6 };
+          a.busyUntil = Math.max(a.busyUntil, this.t + 1.6);
         }
         return;
       }
@@ -664,7 +693,6 @@ export class RoomEngine {
     }
     this.confetti = this.confetti.filter((b) => b.y < H + 4);
     if (this.mark && this.t > this.mark.until) this.mark = null;
-    if (this.tip && this.t > this.tip.until) this.tip = null;
   }
 
   private frameFor(a: Actor): HTMLCanvasElement {
@@ -708,7 +736,7 @@ export class RoomEngine {
       c.fillStyle = Math.sin(now * 2 + s.p) > 0.3 ? '#ffffff' : '#6f68a8';
       c.fillRect(s.x, s.y, 1, 1);
     }
-    c.drawImage(this.moon, 174, 54);
+    c.drawImage(this.moon, this.room.window.x0 + 10, this.room.window.y0 + 6); // aparece pela janela
     c.fillStyle = '#ffffff';
     c.globalAlpha = 0.85;
     for (const f of this.flakes) c.fillRect(Math.round(f.x), Math.round(f.y), f.s, f.s);
@@ -741,8 +769,9 @@ export class RoomEngine {
     if (festa) {
       c.globalAlpha = 0.22;
       this.spots.forEach((img, k) => {
-        const i = 3.5 + 2.4 * Math.sin(now * 0.7 + k * 2.1);
-        const j = 3.5 + 2.4 * Math.cos(now * 0.9 + k * 1.3);
+        const mid = (RUG.from + RUG.to) / 2;
+        const i = mid + 3.2 * Math.sin(now * 0.7 + k * 2.1);
+        const j = mid + 3.2 * Math.cos(now * 0.9 + k * 1.3);
         const p = tileCenter(i, j);
         c.drawImage(img, Math.round(p.x - 24), Math.round(p.y - 20));
       });
@@ -770,6 +799,7 @@ export class RoomEngine {
       const wild = this.crazy && !a.dj && !a.path.length && !(a.isDorian && this.isSpeaking());
       const beat = Math.floor(now / BEAT) + a.phase;
       const jump = wild ? Math.round(Math.abs(Math.sin((now / BEAT + a.phase * 0.5) * Math.PI)) * 3) : 0;
+      a.jump = jump;
       const flip = wild ? beat % 2 === 0 : a.flip;
       if (flip && !a.dj) {
         c.save();
@@ -784,7 +814,7 @@ export class RoomEngine {
       const isMe = a.id === this.myPid || (a.isDorian && this.myPid !== null && this.myPid === this.dorianPid);
       if (isMe) {
         const bounce = Math.round(Math.sin(now * 6) * 1.5);
-        c.drawImage(this.arrow, x - 4, y - ANCHOR_Y - 9 + bounce);
+        c.drawImage(this.arrow, x - 4, y - ANCHOR_Y - 21 - jump + bounce); // acima da etiqueta com o nome
       }
     }
 
@@ -795,7 +825,7 @@ export class RoomEngine {
       const life = now - e.at;
       const p = tileCenter(a.i, a.j);
       c.globalAlpha = Math.min(1, (e.until - now) / 0.3);
-      c.drawImage(this.emotes[e.kind], Math.round(p.x - 7), Math.round(p.y - ANCHOR_Y - 13 - Math.min(3, life * 12)));
+      c.drawImage(this.emotes[e.kind], Math.round(p.x - 7), Math.round(p.y - ANCHOR_Y - 25 - a.jump - Math.min(3, life * 12)));
     }
     c.globalAlpha = 1;
 
@@ -841,31 +871,30 @@ export class RoomEngine {
       b.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
       this.ui.tail.style.left = `${Math.round(Math.max(10, Math.min(bw - 16, headX - left - 5)))}px`;
     }
-    // a etiqueta acompanha o Dorian sempre; só some enquanto ele fala.
-    // No celular do próprio Dorian ela sobe um pouco para não cobrir a setinha verde.
-    const tag = this.ui.dorianTag;
-    const lift = this.myPid !== null && this.myPid === this.dorianPid ? 11 * scale : 0;
-    tag.style.transform = `translate(${Math.round(headX - tag.offsetWidth / 2)}px, ${Math.round(headY - tag.offsetHeight - 2 - lift)}px)`;
-    tag.style.opacity = s ? '0' : '1';
+    // etiquetas com o nome em cima de cada um (a do Dorian some enquanto ele fala)
+    const meIsDorian = this.myPid !== null && this.myPid === this.dorianPid;
+    for (const a of this.actors.values()) {
+      const el = a.tagEl;
+      if (!el) continue;
+      const p = tileCenter(a.i, a.j);
+      el.style.transform = `translate(${Math.round(p.x * scale)}px, ${Math.round((p.y - ANCHOR_Y + 3 - a.jump) * scale)}px) translate(-50%, -100%)`;
+      el.style.zIndex = String(10 + Math.round((a.i + a.j) * 4)); // quem está na frente fica por cima
+      el.style.opacity = a.isDorian && s ? '0' : String(a.alpha);
+      const me = a.id === this.myPid || (a.isDorian && meIsDorian);
+      if (me !== a.tagMe) {
+        el.classList.toggle('is-me', me);
+        a.tagMe = me;
+      }
+    }
 
-    // falas do modo festa em cima de cada um
+    // falas do modo festa, acima das etiquetas
     for (const slot of this.slots) {
       const a = slot.actor ? this.actors.get(slot.actor) : undefined;
       if (!a) continue;
       const p = tileCenter(a.i, a.j);
       const el = slot.el;
       const left = Math.max(2, Math.min(cw - el.offsetWidth - 2, p.x * scale - el.offsetWidth / 2));
-      el.style.transform = `translate(${Math.round(left)}px, ${Math.round((p.y - ANCHOR_Y - 4) * scale - el.offsetHeight)}px)`;
-    }
-
-    const tipEl = this.ui.tip;
-    const ta = this.tip && this.actors.get(this.tip.id);
-    if (ta) {
-      const p = tileCenter(ta.i, ta.j);
-      tipEl.style.opacity = '1';
-      tipEl.style.transform = `translate(${Math.round(p.x * scale - tipEl.offsetWidth / 2)}px, ${Math.round((p.y - ANCHOR_Y) * scale - tipEl.offsetHeight - 4)}px)`;
-    } else {
-      tipEl.style.opacity = '0';
+      el.style.transform = `translate(${Math.round(left)}px, ${Math.round((p.y - ANCHOR_Y - 13 - a.jump) * scale - el.offsetHeight)}px)`;
     }
   }
 }

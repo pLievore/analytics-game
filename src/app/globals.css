@@ -145,7 +145,7 @@ textarea {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 256 / 224;
+  aspect-ratio: 320 / 256;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   touch-action: manipulation;
@@ -203,25 +203,43 @@ textarea {
   border-top: 7px solid #fff;
 }
 
-.nametag {
+/* etiquetas com o nome em cima de cada boneco */
+.names {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.name {
   position: absolute;
   left: 0;
   top: 0;
-  font-size: 12px;
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
   font-weight: 800;
   line-height: 1.3;
   color: #fff;
-  background: #1b1433e0;
-  border: 1px solid #ffffff40;
-  padding: 1px 6px 2px;
-  white-space: nowrap;
+  background: #1b1433c4;
+  border-radius: 3px;
+  padding: 0 4px 1px;
   pointer-events: none;
-  transition: opacity 0.2s;
-  z-index: 2;
 }
 
-.nametag--boss {
+.name--boss {
   color: var(--yellow);
+}
+
+.name--dj {
+  color: var(--sky);
+}
+
+.name.is-me {
+  background: var(--green);
+  color: var(--navy);
 }
 
 /* falas dos bonecos no modo festa */

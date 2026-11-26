@@ -4,13 +4,17 @@
 import { LIGHT_COLORS, OUTLINE, ROOM } from './palette';
 import { hexToRgba, Pix } from './pix';
 
-export const W = 256;
-export const H = 224;
-export const OX = 128; // canto do fundo do piso
-export const OY = 94;
-export const NI = 7; // azulejos no eixo i (desce para a direita)
-export const NJ = 7; // azulejos no eixo j (desce para a esquerda)
+export const W = 320;
+export const H = 256;
+export const OX = 160; // canto do fundo do piso
+export const OY = 92;
+export const NI = 9; // azulejos no eixo i (desce para a direita)
+export const NJ = 9; // azulejos no eixo j (desce para a esquerda)
 export const WALL_H = 76;
+
+/** Tapete 5x5 no meio da sala: a pista de dança. */
+export const RUG = { from: 2, to: 7 };
+export const onRug = (t: { i: number; j: number }) => t.i >= RUG.from && t.i < RUG.to && t.j >= RUG.from && t.j < RUG.to;
 
 export const BLOCKED = new Set(['0,0', '1,0', '0,1']); // árvore e presentes
 
@@ -44,17 +48,18 @@ export interface RoomArt {
 const frac = (v: number) => v - Math.floor(v);
 
 function floorColor(fi: number, fj: number): string {
-  // tapete 3x3 no meio
-  if (fi >= 2 && fi < 5 && fj >= 2 && fj < 5) {
-    const ei = Math.min(fi - 2, 5 - fi);
-    const ej = Math.min(fj - 2, 5 - fj);
-    const e = Math.min(ei, ej);
+  // tapete 5x5 no meio (pista de dança)
+  const { from, to } = RUG;
+  if (fi >= from && fi < to && fj >= from && fj < to) {
+    const e = Math.min(fi - from, to - fi, fj - from, to - fj);
     if (e < 0.13) return ROOM.rugGold;
     if (e < 0.22) return ROOM.rugDark;
-    const r = Math.max(Math.abs(fi - 3.5), Math.abs(fj - 3.5));
-    if (r > 0.74 && r < 0.86) return ROOM.rugCream;
-    if (r < 0.2) return ROOM.rugGold;
-    if (r > 0.3 && r < 0.38) return ROOM.rugCream;
+    const c = (from + to) / 2;
+    const r = Math.max(Math.abs(fi - c), Math.abs(fj - c));
+    if (r > 1.92 && r < 2.04) return ROOM.rugCream;
+    if (r > 1.34 && r < 1.44) return ROOM.rugGold;
+    if (r > 0.76 && r < 0.86) return ROOM.rugCream;
+    if (r < 0.24) return ROOM.rugGold;
     return ROOM.rug;
   }
   if (frac(fi) < 0.055 || frac(fj) < 0.055) return ROOM.floorLine;
@@ -78,9 +83,27 @@ function wallColor(side: 'L' | 'R', a: number, h: number): string | null {
 }
 
 // Janela na parede da direita (b = distância ao longo da parede).
-const WIN = { b0: 34, b1: 78, h0: 30, h1: 66, frame: 3 };
+const WIN = { b0: 36, b1: 80, h0: 30, h1: 66, frame: 3 };
+
+// Meias de Natal penduradas na parede da direita, depois da janela.
+const STOCKINGS = [102, 116, 130];
+
+function stocking(b: number, h: number): string | null {
+  if (h >= 56 && h < 58 && b >= 98 && b < 142) return h < 57 ? ROOM.gold : ROOM.goldShade; // varal
+  for (const [k, b0] of STOCKINGS.entries()) {
+    const color = k % 2 ? ROOM.treeA : ROOM.curtain;
+    const shade = k % 2 ? ROOM.treeB : ROOM.curtainShade;
+    if (b >= b0 + 2 && b < b0 + 4 && h >= 54 && h < 56) return ROOM.goldShade; // pregador
+    if (b >= b0 && b < b0 + 7 && h >= 49 && h < 54) return h < 50.5 ? '#d3d6e2' : '#f7f7fb'; // barra branca
+    if (b >= b0 && b < b0 + 6 && h >= 40 && h < 49) return b >= b0 + 5 ? shade : color; // cano
+    if (b >= b0 + 1 && b < b0 + 10 && h >= 35 && h < 41) return h < 36.5 ? shade : color; // pé
+  }
+  return null;
+}
 
 function rightWallDecor(b: number, h: number): string | 'hole' | null {
+  const st = stocking(b, h);
+  if (st) return st;
   const inWin = b >= WIN.b0 && b < WIN.b1 && h >= WIN.h0 && h < WIN.h1;
   if (inWin) {
     const inner = b >= WIN.b0 + WIN.frame && b < WIN.b1 - WIN.frame && h >= WIN.h0 + WIN.frame && h < WIN.h1 - WIN.frame;
@@ -105,12 +128,12 @@ function rightWallDecor(b: number, h: number): string | 'hole' | null {
 }
 
 // Quadro com gráfico de barras na parede da esquerda (a cresce para a esquerda na tela).
-const POSTER = { a0: 30, a1: 76, h0: 34, h1: 68 };
+const POSTER = { a0: 40, a1: 86, h0: 34, h1: 68 };
 const BARS = [
-  { a0: 64, a1: 69, top: 46, color: '#17ccf9' },
-  { a0: 56, a1: 61, top: 51, color: '#ffdc37' },
-  { a0: 48, a1: 53, top: 56, color: '#ff7375' },
-  { a0: 40, a1: 45, top: 61, color: '#00eb5e' },
+  { a0: 74, a1: 79, top: 46, color: '#17ccf9' },
+  { a0: 66, a1: 71, top: 51, color: '#ffdc37' },
+  { a0: 58, a1: 63, top: 56, color: '#ff7375' },
+  { a0: 50, a1: 55, top: 61, color: '#00eb5e' },
 ];
 
 function leftWallDecor(a: number, h: number): string | null {
@@ -120,16 +143,16 @@ function leftWallDecor(a: number, h: number): string | null {
     if (edge < 1.2) return ROOM.posterFrameShade;
     if (edge < 2.6) return ROOM.posterFrame;
     for (const bar of BARS) if (a >= bar.a0 && a < bar.a1 && h >= 39 && h < bar.top) return bar.color;
-    if (h >= 38 && h < 39 && a >= 36 && a < 72) return '#5b5676';
-    if (h >= 63 && h < 64.2 && a >= 52 && a < 70) return '#5b5676'; // "título"
+    if (h >= 38 && h < 39 && a >= 46 && a < 82) return '#5b5676';
+    if (h >= 63 && h < 64.2 && a >= 62 && a < 80) return '#5b5676'; // "título"
     // estrela em cima da maior barra
-    const sx = a - 42.5;
+    const sx = a - 52.5;
     const sy = h - 64;
     if ((Math.abs(sx) < 0.8 && Math.abs(sy) < 2.2) || (Math.abs(sy) < 0.8 && Math.abs(sx) < 2.2)) return ROOM.gold;
     return ROOM.posterPaper;
   }
   // guirlanda
-  const ga = a - 96;
+  const ga = a - 118;
   const gh = (h - 50) * 1.05;
   const d = Math.sqrt(ga * ga + gh * gh);
   if (d >= 4 && d < 8.5) {

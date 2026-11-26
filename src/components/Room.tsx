@@ -26,8 +26,8 @@ export default function Room({ people, myPid, party = false, onDorianTap, onBlip
   const bubbleRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
   const tailRef = useRef<HTMLElement>(null);
-  const tagRef = useRef<HTMLDivElement>(null);
-  const tipRef = useRef<HTMLDivElement>(null);
+  const tagRef = useRef<HTMLSpanElement>(null);
+  const namesRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<RoomEngine | null>(null);
   const handlers = useRef({ onDorianTap, onBlip });
   const [spoken, setSpoken] = useState('');
@@ -42,7 +42,7 @@ export default function Room({ people, myPid, party = false, onDorianTap, onBlip
       bubbleText: textRef.current!,
       tail: tailRef.current!,
       dorianTag: tagRef.current!,
-      tip: tipRef.current!,
+      names: namesRef.current!,
       chatter: chatterRefs.current,
     });
     engine.onDorianTap = () => handlers.current.onDorianTap?.();
@@ -88,8 +88,8 @@ export default function Room({ people, myPid, party = false, onDorianTap, onBlip
       <canvas
         ref={canvasRef}
         className="room__canvas"
-        width={256}
-        height={224}
+        width={320}
+        height={256}
         role="img"
         aria-label="Sala de Natal em pixel art com o Dorian, a árvore e as pessoas que já se cadastraram"
       />
@@ -98,10 +98,11 @@ export default function Room({ people, myPid, party = false, onDorianTap, onBlip
         <span ref={textRef} />
         <i ref={tailRef} className="bubble__tail" />
       </div>
-      <div ref={tagRef} className="nametag nametag--boss" aria-hidden="true" style={{ opacity: 0 }}>
-        ★ Dorian
+      <div ref={namesRef} className="names" aria-hidden="true">
+        <span ref={tagRef} className="name name--boss" style={{ opacity: 0 }}>
+          ★ Dorian
+        </span>
       </div>
-      <div ref={tipRef} className="nametag" aria-hidden="true" style={{ opacity: 0 }} />
       {Array.from({ length: CHATTER_SLOTS }, (_, k) => (
         <div
           key={k}

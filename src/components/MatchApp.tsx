@@ -624,7 +624,7 @@ function WaitingView({
         <div className="window__title window__title--green">🎉 Você está na festa!</div>
         <div className="window__body">
           <p>
-            Oi, <b>{firstName(me.me.name)}</b>! Seu cadastro está feito. Seu bonequinho é o da setinha verde. Toque no chão da sala para andar com ele.
+            Oi, <b>{firstName(me.me.name)}</b>! Seu cadastro está feito. Seu bonequinho é o do seu nome em verde. Toque no chão da sala para andar com ele.
           </p>
           <span className="field__label">Seu pedido de presente</span>
           <div className="wish">{me.me.wish}</div>
