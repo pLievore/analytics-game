@@ -18,7 +18,11 @@ export type DorianMoment =
   | 'notFound'
   | 'error'
   | 'tap'
-  | 'tapSpam';
+  | 'tapSpam'
+  | 'dj'
+  | 'party'
+  | 'crazy'
+  | 'crazyOff';
 
 export const DORIAN_LINES: Record<DorianMoment, string[]> = {
   welcome: [
@@ -80,6 +84,24 @@ export const DORIAN_LINES: Record<DorianMoment, string[]> = {
     'Você me cutucou? Isso vai parra o backlog.',
   ],
   tapSpam: ['Ohlala, assim você derruba meu pipeline!', 'Calma, mon ami! Eu não sou botão de refrresh!'],
+  // o DJ da festa (Felipe Bressane) chegou com a caixa de som
+  dj: [
+    'Ohlala! O {dj} chegou com a caixa de som! Agorra é festa, mon ami!',
+    'Mon Dieu, {dj}! Isso sim é um desáfio: rrequebrar até o chão!',
+  ],
+  party: [
+    'Allez, {dj}! Aumenta o som! Todo mundo dançando!',
+    'O {dj} não parra! Isso não estava no backlog...',
+    'Desáfio do dia: dançar igual ao {dj}. Impossible!',
+  ],
+  // modo festa ligado pelo botão
+  crazy: [
+    'Ohlala! Modo festa ativado! Todo mundo dançando!',
+    'Mon Dieu, que festa! Isso sim é um desáfio!',
+    'Allez, allez! Até o chão, mon ami!',
+    'Isso não estava no backlog... mas eu aprovo!',
+  ],
+  crazyOff: ['Ufa! Acabou a festa... por enquanto. Voltem ao trrabalho! 😄'],
 };
 
 export function dorianLine(moment: DorianMoment, vars: Record<string, string> = {}, avoid = ''): string {

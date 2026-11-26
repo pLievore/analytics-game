@@ -7,6 +7,7 @@ import {
   cleanWish,
   formatPhone,
   giftTargetIndex,
+  isDj,
   normalizePhone,
   planGroups,
   resultFor,
@@ -120,6 +121,18 @@ test('normalizePhone e formatPhone', () => {
   assert.equal(normalizePhone('(01) 98765-4321'), null);
   assert.equal(formatPhone('11987654321'), '(11) 98765-4321');
   assert.equal(formatPhone('1134567890'), '(11) 3456-7890');
+});
+
+test('isDj reconhece o Felipe Bressane de vários jeitos', () => {
+  const list = ['Felipe Bressane'];
+  assert.ok(isDj('Felipe Bressane', list));
+  assert.ok(isDj('felipe  bressane', list));
+  assert.ok(isDj('Felipe Augusto Bressane', list));
+  assert.ok(isDj('FÉLIPE BRESSANE', list));
+  assert.ok(!isDj('Felipe Souza', list));
+  assert.ok(!isDj('Ana Bressane', list));
+  assert.ok(!isDj('Felipe', list));
+  assert.ok(!isDj('Felipe Bressane', ['']));
 });
 
 test('sameFirstName ignora acento e maiúscula', () => {

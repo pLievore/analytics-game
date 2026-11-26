@@ -6,6 +6,10 @@ let enabled = false;
 let timer: ReturnType<typeof setInterval> | null = null;
 let loopStart = 0;
 let nextIdx = 0;
+let party = false; // com festa, entra uma batida (bumbo e chimbal)
+let gridStart = 0;
+let beatTime = 0;
+let noise: AudioBuffer | null = null;
 
 const EIGHTH = 0.2; // segundos por colcheia (150 bpm)
 
@@ -71,10 +75,59 @@ function tone(freq: number, start: number, dur: number, type: OscillatorType, vo
 
 const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 
+function kick(t: number) {
+  const c = audio();
+  if (!c) return;
+  const o = c.createOscillator();
+  const g = c.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(150, t);
+  o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+  g.gain.setValueAtTime(0.16, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+  o.connect(g).connect(c.destination);
+  o.start(t);
+  o.stop(t + 0.18);
+}
+
+function hat(t: number) {
+  const c = audio();
+  if (!c) return;
+  if (!noise) {
+    noise = c.createBuffer(1, Math.floor(c.sampleRate * 0.05), c.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const s = c.createBufferSource();
+  s.buffer = noise;
+  const f = c.createBiquadFilter();
+  f.type = 'highpass';
+  f.frequency.value = 7000;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.035, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+  s.connect(f).connect(g).connect(c.destination);
+  s.start(t);
+  s.stop(t + 0.05);
+}
+
+/** Liga a batida da festa por cima da musiquinha (só toca se o som estiver ligado). */
+export function setParty(on: boolean) {
+  party = on;
+}
+
 function tick() {
   const c = audio();
   if (!c) return;
   const now = c.currentTime;
+  // bateria da festa: bumbo nas batidas, chimbal no contratempo
+  while (beatTime < now + 0.5) {
+    if (party && beatTime >= now - 0.05) {
+      if (Math.round((beatTime - gridStart) / EIGHTH) % 2 === 0) kick(beatTime);
+      else hat(beatTime);
+    }
+    beatTime += EIGHTH;
+  }
   for (;;) {
     const ev = EVENTS[nextIdx];
     const when = loopStart + ev.at * EIGHTH;
@@ -98,6 +151,8 @@ export function setSoundOn(on: boolean) {
   const c = audio();
   if (!c) return;
   loopStart = c.currentTime + 0.15;
+  gridStart = loopStart;
+  beatTime = loopStart;
   nextIdx = 0;
   tick();
   timer = setInterval(tick, 120);

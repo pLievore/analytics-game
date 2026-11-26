@@ -1,7 +1,7 @@
 // Cores da pixel art. A ordem das listas segue LOOK_OPTIONS (src/lib/look.ts).
 
 export const OUTLINE = '#1b1433';
-export const EYE = '#2b2140';
+export const EYE = '#140b20'; // bem escuro, para aparecer também na pele mais escura
 export const MOUTH = '#6b2335';
 export const TEETH = '#ffffff';
 

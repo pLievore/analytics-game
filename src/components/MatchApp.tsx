@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import AvatarPicker from '@/components/AvatarPicker';
 import Room, { type RoomHandle } from '@/components/Room';
-import { blip, chime, setSoundOn } from '@/game/sound';
+import { blip, chime, setParty, setSoundOn } from '@/game/sound';
 import { api, maskPhone, store } from '@/lib/client';
 import { dorianLine, type DorianMoment } from '@/lib/dorian';
 import { randomLook } from '@/lib/look';
@@ -31,14 +31,17 @@ export default function MatchApp() {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [screen, setScreen] = useState<Screen>('loading');
   const [soundOn, setSoundState] = useState(false);
+  const [festa, setFesta] = useState(false); // modo festa ligado por quem está vendo
   const [fatal, setFatal] = useState('');
   const lastLine = useRef('');
   const lastSpeech = useRef(0);
   const taps = useRef<number[]>([]);
   const prevScreen = useRef<Screen>('loading');
+  const prevDj = useRef<string | null | undefined>(undefined);
 
   const event = status?.event ?? DEFAULT_EVENT;
   const total = status?.total ?? 0;
+  const djName = status?.people.find((p) => p.dj)?.firstName ?? null;
   const eventRef = useRef(event);
   eventRef.current = event;
 
@@ -162,15 +165,38 @@ export default function MatchApp() {
     };
   }, [screen, loadStatus, refreshMe]);
 
-  // conversa fiada quando ninguém mexe
+  // o DJ chegou (ou já estava na festa quando a página abriu): o Dorian comenta
   useEffect(() => {
-    if (!['home', 'waiting', 'result'].includes(screen)) return;
+    const before = prevDj.current;
+    prevDj.current = djName;
+    if (!djName || before === djName) return;
+    const firstLoad = before === undefined;
+    const t = setTimeout(
+      () => {
+        say('dj', { dj: djName }, true);
+        if (!firstLoad) room.current?.celebrate();
+      },
+      firstLoad ? 6500 : 400,
+    );
+    return () => clearTimeout(t);
+  }, [djName, say]);
+
+  // batida da música quando tem festa (só toca com o som ligado)
+  useEffect(() => {
+    setParty(festa || !!djName);
+  }, [festa, djName]);
+
+  // conversa fiada quando ninguém mexe (no modo festa, o Dorian fala mais)
+  useEffect(() => {
+    if (!festa && !['home', 'waiting', 'result'].includes(screen)) return;
     const id = setInterval(() => {
-      if (Date.now() - lastSpeech.current < 24000) return;
-      say(screen === 'result' ? 'resultTip' : screen === 'waiting' ? 'waiting' : 'tap');
-    }, 4000);
+      if (Date.now() - lastSpeech.current < (festa ? 9000 : 24000)) return;
+      if (festa) say('crazy');
+      else if (djName && Math.random() < 0.4) say('party', { dj: djName });
+      else say(screen === 'result' ? 'resultTip' : screen === 'waiting' ? 'waiting' : 'tap');
+    }, 3000);
     return () => clearInterval(id);
-  }, [screen, say]);
+  }, [screen, say, festa, djName]);
 
   const onDorianTap = useCallback(() => {
     const now = Date.now();
@@ -180,8 +206,21 @@ export default function MatchApp() {
       say('tapSpam');
       return;
     }
-    say(screen === 'result' && Math.random() < 0.5 ? 'resultTip' : 'tap');
-  }, [say, screen]);
+    if (festa) say('crazy');
+    else if (djName && Math.random() < 0.5) say('party', { dj: djName });
+    else say(screen === 'result' && Math.random() < 0.5 ? 'resultTip' : 'tap');
+  }, [say, screen, festa, djName]);
+
+  const toggleFesta = () => {
+    const on = !festa;
+    setFesta(on);
+    if (on) {
+      say('crazy', {}, true);
+      chime();
+    } else {
+      say('crazyOff');
+    }
+  };
 
   const toggleSound = () => {
     const on = !soundOn;
@@ -209,7 +248,16 @@ export default function MatchApp() {
       content = <p className="center hero__sub dots">Abrindo a festa</p>;
       break;
     case 'home':
-      content = <HomeView total={total} event={event} onStart={() => setScreen('form')} onLookup={() => setScreen('lookup')} />;
+      content = (
+        <HomeView
+          total={total}
+          event={event}
+          festa={festa}
+          onFesta={toggleFesta}
+          onStart={() => setScreen('form')}
+          onLookup={() => setScreen('lookup')}
+        />
+      );
       break;
     case 'form':
       content = (
@@ -260,11 +308,28 @@ export default function MatchApp() {
           JOIN dos Dados
           <small>Natal da Analytics</small>
         </div>
+        <button
+          type="button"
+          className="iconbtn"
+          onClick={toggleFesta}
+          aria-pressed={festa}
+          aria-label={festa ? 'Parar o modo festa' : 'Ligar o modo festa'}
+          title="Modo festa"
+        >
+          🎉
+        </button>
         <button type="button" className="iconbtn" onClick={toggleSound} aria-pressed={soundOn} aria-label={soundOn ? 'Desligar o som' : 'Ligar o som'}>
           {soundOn ? '🔊' : '🔈'}
         </button>
       </header>
-      <Room ref={room} people={status?.people ?? []} myPid={me?.me.pid ?? null} onDorianTap={onDorianTap} onBlip={blip} />
+      <Room
+        ref={room}
+        people={status?.people ?? []}
+        myPid={me?.me.pid ?? null}
+        party={festa}
+        onDorianTap={onDorianTap}
+        onBlip={blip}
+      />
       <main className="panel">
         {content}
         <p className="footer">Feito com ♥ pela Analytics · Pluxee</p>
@@ -275,7 +340,21 @@ export default function MatchApp() {
 
 // ---------- telas ----------
 
-function HomeView({ total, event, onStart, onLookup }: { total: number; event: EventInfo; onStart: () => void; onLookup: () => void }) {
+function HomeView({
+  total,
+  event,
+  festa,
+  onFesta,
+  onStart,
+  onLookup,
+}: {
+  total: number;
+  event: EventInfo;
+  festa: boolean;
+  onFesta: () => void;
+  onStart: () => void;
+  onLookup: () => void;
+}) {
   return (
     <>
       <section className="hero">
@@ -292,6 +371,9 @@ function HomeView({ total, event, onStart, onLookup }: { total: number; event: E
       </div>
       <button type="button" className="btn" onClick={onStart}>
         ▶ Iniciar
+      </button>
+      <button type="button" className={festa ? 'btn btn--red' : 'btn btn--light'} onClick={onFesta} aria-pressed={festa}>
+        {festa ? '⏹ Parar a festa' : '🎉 Modo festa'}
       </button>
       <div className="window">
         <div className="window__title window__title--red">📅 Agenda</div>
@@ -313,11 +395,11 @@ function HomeView({ total, event, onStart, onLookup }: { total: number; event: E
         </div>
       </div>
       <div className="window">
-        <div className="window__title">🎄 Desafio: encontre seu MATCH!</div>
+        <div className="window__title">🎄 Desafio: encontre seu JOIN!</div>
         <div className="window__body">
           <p>Cada pessoa vai receber um número e uma frase inspirada no maravilhoso mundo de Analytics &amp; Data. 😂</p>
           <p>Existe outra pessoa com o mesmo número, mas com a continuação da sua frase. 🔎 Sua missão é encontrar essa pessoa.</p>
-          <p>Encontrou seu MATCH? Então vocês formam uma dupla e trocam os presentes! 🎁</p>
+          <p>Encontrou seu JOIN? Então vocês formam uma dupla e trocam os presentes! 🎁</p>
           <p className="callout">Só tem uma regra: não vale sair perguntando apenas o número. Use sua frase para encontrar o complemento. 😎</p>
         </div>
       </div>
@@ -352,7 +434,7 @@ function HomeView({ total, event, onStart, onLookup }: { total: number; event: E
       </div>
       <pre className="sql">
         SELECT * FROM <em>Festa</em>
-        {'\n'}WHERE match_encontrado = 1; 🎄
+        {'\n'}WHERE join_encontrado = 1; 🎄
       </pre>
       <div className="center">
         <button type="button" className="linkbtn" onClick={onLookup}>

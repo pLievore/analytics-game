@@ -45,6 +45,7 @@ export interface PublicPerson {
   pid: string;
   firstName: string;
   look: Look;
+  dj?: boolean; // DJ da festa: chega com a caixa de som e requebra até o chão
 }
 
 export interface EventInfo {

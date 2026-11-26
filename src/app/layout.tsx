@@ -16,7 +16,7 @@ const site = process.env.VERCEL_PROJECT_PRODUCTION_URL
 export const metadata: Metadata = {
   metadataBase: new URL(site),
   title: 'JOIN dos Dados · Natal da Analytics',
-  description: 'Amigo secreto de Natal da Analytics Pluxee: cadastre-se, receba sua frase e encontre seu MATCH!',
+  description: 'Amigo secreto de Natal da Analytics Pluxee: cadastre-se, receba sua frase e encontre seu JOIN!',
   openGraph: {
     title: 'JOIN dos Dados 🎄',
     description: 'Cadastre-se no amigo secreto da Analytics e encontre quem completa a sua frase.',

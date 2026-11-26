@@ -1,6 +1,6 @@
 // Montagem das respostas da API a partir do que está guardado.
 
-import { adminGroups, firstName, formatPhone, MAX_PEOPLE, resultFor } from './game.ts';
+import { adminGroups, firstName, formatPhone, isDj, MAX_PEOPLE, resultFor } from './game.ts';
 import { eventInfo } from './server.ts';
 import type { Store } from './store.ts';
 import type { AdminState, Draw, MeResponse, Participant, Phase } from './types.ts';
@@ -18,8 +18,16 @@ export function meResponse(p: Participant, draw: Draw | null, all: readonly Part
   };
 }
 
+// Quem ganha a caixa de som. Dá para trocar pela variável DJ_NAMES (nomes separados por vírgula).
+const DJ_NAMES = (process.env.DJ_NAMES ?? 'Felipe Bressane').split(',');
+
 export function publicPeople(all: readonly Participant[]) {
-  return all.map((p) => ({ pid: p.pid, firstName: firstName(p.name), look: p.look }));
+  return all.map((p) => ({
+    pid: p.pid,
+    firstName: firstName(p.name),
+    look: p.look,
+    ...(isDj(p.name, DJ_NAMES) ? { dj: true } : {}),
+  }));
 }
 
 export async function adminState(store: Store): Promise<AdminState> {

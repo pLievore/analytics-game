@@ -184,6 +184,18 @@ export function foldText(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 }
 
+/**
+ * DJ da festa: cada item da lista é um nome, e todas as palavras dele precisam
+ * estar no nome cadastrado (sem diferenciar acento e maiúscula).
+ */
+export function isDj(name: string, list: readonly string[]): boolean {
+  const words = new Set(foldText(cleanName(name)).split(' '));
+  return list.some((entry) => {
+    const need = foldText(entry).split(/\s+/).filter(Boolean);
+    return need.length > 0 && need.every((w) => words.has(w));
+  });
+}
+
 export function sameFirstName(a: string, b: string): boolean {
   const fa = foldText(firstName(a));
   return fa.length > 0 && fa === foldText(firstName(b));

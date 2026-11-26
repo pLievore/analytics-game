@@ -1,12 +1,12 @@
 🎁 O jogo: JOIN dos Dados
 Texto curto para apresentar ao time
-🎄 Desafio: encontre seu MATCH!
+🎄 Desafio: encontre seu JOIN!
 Cada pessoa receberá um número e uma frase inspirada no maravilhoso mundo de Analytics & Data. 😂
 Existe outra pessoa com o mesmo número, mas com a continuação da sua frase.
 🔎 Sua missão é encontrar essa pessoa.
-Encontrou seu MATCH? Então vocês formam uma dupla e trocam os presentes! 🎁
+Encontrou seu JOIN? Então vocês formam uma dupla e trocam os presentes! 🎁
 Só tem uma regra: não vale sair perguntando apenas o número. Use sua frase para encontrar o complemento. 😎
-SELECT * FROM Festa WHERE match_encontrado = 1 🎄
+SELECT * FROM Festa WHERE join_encontrado = 1 🎄
 🧩 Frases: 70% Dados + 30% cotidiano
 Nº	Pessoa A	Pessoa B
 01	🔑 Você é a Primary Key...	❤️ ...porque sem você eu perco minha referência.

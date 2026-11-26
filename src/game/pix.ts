@@ -59,6 +59,26 @@ export class Pix {
     for (const [x, y] of list) if (this.get(x + dx, y + dy)) this.set(x + dx, y + dy, c);
   }
 
+  /** Cola outro buffer por cima (pixels vazios do outro não apagam nada). */
+  blit(src: Pix, dx: number, dy: number) {
+    for (let y = 0; y < src.h; y++) {
+      for (let x = 0; x < src.w; x++) {
+        const c = src.get(x, y);
+        if (c) this.set(x + dx, y + dy, c);
+      }
+    }
+  }
+
+  /** Pinta a partir de linhas de texto: cada letra é uma cor da paleta, '.' é vazio. */
+  grid(rows: readonly string[], palette: Record<string, string>, dx = 0, dy = 0) {
+    rows.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        const c = palette[row[x]];
+        if (c) this.set(x + dx, y + dy, c);
+      }
+    });
+  }
+
   /** Contorno de 1 px em volta de tudo que foi pintado. */
   outline(c: string) {
     const src = this.d.slice();

@@ -16,6 +16,13 @@ Se o número de pessoas for ímpar, o último grupo vira um **trio** com frase e
 
 Com menos de 20 duplas, o sorteio escolhe as frases mantendo a proporção do plano: cerca de 30% são do cotidiano, e elas ficam para o fim da festa.
 
+## Surpresas na sala
+
+- Cada pessoa cadastrada aparece com o próprio bonequinho na sala, junto com o Dorian, para todo mundo.
+- Os bonecos interagem entre si: conversam com balõezinhos (coração, nota musical, risada, presente...) e batem as mãos. Quando tem festa, dançam juntos.
+- **DJ:** quando alguém com "Felipe" e "Bressane" no nome se cadastra, ele chega com uma caixa de som grande e requebra até o chão. Todo mundo dança junto, mais tranquilo, e o Dorian comenta. Para trocar quem é o DJ, use a variável `DJ_NAMES` (nomes separados por vírgula).
+- **🎉 Modo festa:** o botão da tela inicial (e o 🎉 no topo) faz todo mundo pular, dançar e falar. Vale só para quem apertou. Com o som ligado, entra uma batida.
+
 ## Rodar no computador
 
 ```bash

@@ -1,7 +1,9 @@
-// Motor da sala: desenha o cenário, anima os bonequinhos e cuida do balão do Dorian.
+// Motor da sala: desenha o cenário, anima os bonequinhos, as interações entre eles,
+// a festa do DJ e o balão do Dorian.
 
 import type { PublicPerson } from '@/lib/types';
-import { ANCHOR_X, ANCHOR_Y, buildAvatar, type AvatarSprite, type FrontFrame } from './avatar';
+import { ANCHOR_Y, buildAvatar, type AvatarSprite, type DanceFrame, type FrontFrame } from './avatar';
+import { EMOTE_PAIRS, makeEmotes, makeNote, makeSpark, makeSpot, type EmoteKind } from './fx';
 import { CONFETTI_COLORS, LIGHT_COLORS, OUTLINE, ROOM } from './palette';
 import { Pix } from './pix';
 import { H, NI, NJ, renderRoom, screenToTile, tileCenter, W, walkable, type RoomArt } from './room';
@@ -14,6 +16,7 @@ interface Actor {
   lookKey: string;
   sprite: AvatarSprite;
   isDorian: boolean;
+  dj: boolean;
   i: number;
   j: number;
   path: Tile[];
@@ -25,6 +28,11 @@ interface Actor {
   blinkFor: number;
   wave: number;
   alpha: number;
+  busyUntil: number; // ocupado numa interação até este instante
+  pendingWith: string | null; // indo até alguém para interagir
+  emote: { kind: EmoteKind; at: number; until: number } | null;
+  highfive: number;
+  phase: number; // em que tempo da batida entra na dança
 }
 
 export interface RoomUi {
@@ -33,7 +41,30 @@ export interface RoomUi {
   tail: HTMLElement;
   dorianTag: HTMLElement;
   tip: HTMLElement;
+  chatter: HTMLElement[]; // balõezinhos de fala do modo festa
 }
+
+// O que os bonecos gritam no modo festa.
+const CRAZY_LINES = [
+  'Uhuu! 🎉',
+  'Feliz Natal!',
+  'Bora dançar!',
+  'Que festa!',
+  'Ho ho ho!',
+  'Partiu Outback!',
+  'JOIN feito! 🔗',
+  'Sem bug hoje!',
+  'Até o chão!',
+  'Cadê meu par?',
+  'SELECT * FROM festa',
+  'O dashboard atualizou!',
+  'Mais um café! ☕',
+  'Desáfio aceito!',
+  'Bateu a meta! 📈',
+  'Amo dados! 💚',
+  'Deploy na sexta? 😱',
+  'Que pipeline lindo!',
+];
 
 interface Flake {
   x: number;
@@ -53,11 +84,26 @@ interface Bit {
   w: number;
 }
 
+interface Floater {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  born: number;
+  img: HTMLCanvasElement;
+}
+
 export const DORIAN_ID = '__dorian__';
 const SPEED = 2.3; // azulejos por segundo
 const CHARS_PER_SEC = 40;
+const BEAT = 0.4; // segundos por batida (150 bpm, o mesmo da musiquinha)
+const DJ_STEPS: DanceFrame[] = ['up1', 'up2', 'mid1', 'mid2', 'low1', 'low2', 'low1', 'low2', 'mid1', 'mid2'];
+const SPOT_COLORS = ['#00eb5e', '#17ccf9', '#ff7375'];
+const NOTE_COLORS = ['#ffdc37', '#00eb5e', '#17ccf9', '#ff7375'];
+const onRug = (t: Tile) => t.i >= 2 && t.i <= 4 && t.j >= 2 && t.j <= 4;
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
+const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
 const key = (i: number, j: number) => i * 32 + j;
 
 function findPath(from: Tile, to: Tile, avoid: Set<number>): Tile[] | null {
@@ -142,6 +188,10 @@ export class RoomEngine {
   private shadow = makeShadow();
   private arrow = makeArrow();
   private tileMark = makeTileMark();
+  private emotes = makeEmotes();
+  private spark = makeSpark();
+  private spots = SPOT_COLORS.map(makeSpot);
+  private noteImgs = NOTE_COLORS.map(makeNote);
   private flakes: Flake[] = [];
   private stars: { x: number; y: number; p: number }[] = [];
   private actors = new Map<string, Actor>();
@@ -153,10 +203,18 @@ export class RoomEngine {
   private speech: { text: string; shown: number; hideAt: number | null } | null = null;
   private lastShown = -1;
   private confetti: Bit[] = [];
+  private floaters: Floater[] = [];
+  private sparks: { x: number; y: number; born: number }[] = [];
   private mark: (Tile & { until: number }) | null = null;
   private tip: { id: string; until: number } | null = null;
   private reduced = false;
   private populated = false;
+  private party = false; // o DJ está na sala
+  private crazy = false; // modo festa ligado por quem está vendo
+  private nextChat = 2;
+  private noteTimer = 0;
+  private nextLine = 0;
+  private slots: { el: HTMLElement; actor: string | null; until: number }[] = [];
 
   onDorianTap?: () => void;
   onBlip?: () => void;
@@ -166,6 +224,7 @@ export class RoomEngine {
     this.ctx = canvas.getContext('2d')!;
     this.ctx.imageSmoothingEnabled = false;
     this.ui = ui;
+    this.slots = ui.chatter.map((el) => ({ el, actor: null, until: 0 }));
     this.room = renderRoom();
     this.reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     for (let k = 0; k < 70; k++) {
@@ -192,29 +251,51 @@ export class RoomEngine {
 
   setPeople(list: PublicPerson[]) {
     const keep = new Set<string>([DORIAN_ID]);
-    for (const p of list.slice(0, 40)) {
+    // a sala tem 46 pisos livres: cabe todo mundo (máx. 41 pessoas) + o Dorian
+    for (const p of list.slice(0, 45)) {
       keep.add(p.pid);
-      const lookKey = JSON.stringify(p.look);
+      const dj = !!p.dj;
+      const lookKey = JSON.stringify([p.look, dj]);
       const ex = this.actors.get(p.pid);
       if (ex) {
         ex.name = p.firstName;
         if (ex.lookKey !== lookKey) {
-          ex.sprite = buildAvatar(p.look);
+          ex.sprite = buildAvatar(p.look, { dj });
           ex.lookKey = lookKey;
+          ex.dj = dj;
         }
         continue;
       }
-      const a = this.newActor(p.pid, p.firstName, buildAvatar(p.look), this.freeTile() ?? { i: 6, j: 6 }, false);
+      const spot = (dj && this.freeTile(onRug)) || this.freeTile() || { i: 6, j: 6 };
+      const a = this.newActor(p.pid, p.firstName, buildAvatar(p.look, { dj }), spot, false);
       a.lookKey = lookKey;
+      a.dj = dj;
       if (!this.populated) a.alpha = 1; // quem já estava na festa aparece direto; só quem chega depois surge aos poucos
       this.actors.set(p.pid, a);
     }
     for (const id of [...this.actors.keys()]) if (!keep.has(id)) this.actors.delete(id);
     if (list.length) this.populated = true;
+    this.party = [...this.actors.values()].some((a) => a.dj);
   }
 
   setMe(pid: string | null) {
     this.myPid = pid;
+  }
+
+  /** Modo festa: todo mundo pula, gira, corre pela sala e fala. */
+  setCrazy(on: boolean) {
+    if (on === this.crazy) return;
+    this.crazy = on;
+    if (on) {
+      this.celebrate();
+      this.nextLine = 0;
+      for (const a of this.actors.values()) a.idleFor = Math.min(a.idleFor, rand(0.2, 1.5));
+    } else {
+      for (const s of this.slots) {
+        s.actor = null;
+        s.el.style.opacity = '0';
+      }
+    }
   }
 
   say(text: string, opts: { wave?: boolean; instant?: boolean } = {}) {
@@ -249,6 +330,7 @@ export class RoomEngine {
       lookKey: '',
       sprite,
       isDorian,
+      dj: false,
       i: at.i,
       j: at.j,
       path: [],
@@ -260,7 +342,16 @@ export class RoomEngine {
       blinkFor: 0,
       wave: 0,
       alpha: 0,
+      busyUntil: 0,
+      pendingWith: null,
+      emote: null,
+      highfive: 0,
+      phase: Math.random() < 0.5 ? 0 : 1,
     };
+  }
+
+  private isSpeaking() {
+    return !!this.speech && this.speech.shown < this.speech.text.length;
   }
 
   private occupied(except?: Actor): Set<number> {
@@ -274,17 +365,21 @@ export class RoomEngine {
     return s;
   }
 
-  private freeTile(): Tile | null {
+  private freeTile(filter?: (t: Tile) => boolean): Tile | null {
     const occ = this.occupied();
     const free: Tile[] = [];
-    for (let i = 0; i < NI; i++) for (let j = 0; j < NJ; j++) if (walkable(i, j) && !occ.has(key(i, j))) free.push({ i, j });
-    return free.length ? free[Math.floor(Math.random() * free.length)] : null;
+    for (let i = 0; i < NI; i++) {
+      for (let j = 0; j < NJ; j++) {
+        if (walkable(i, j) && !occ.has(key(i, j)) && (!filter || filter({ i, j }))) free.push({ i, j });
+      }
+    }
+    return free.length ? pick(free) : null;
   }
 
   private wander(a: Actor) {
     const from = { i: Math.round(a.i), j: Math.round(a.j) };
     const occ = this.occupied(a);
-    const options: Tile[] = [];
+    let options: Tile[] = [];
     for (let di = -3; di <= 3; di++) {
       for (let dj = -3; dj <= 3; dj++) {
         const i = from.i + di;
@@ -292,11 +387,102 @@ export class RoomEngine {
         if ((di || dj) && walkable(i, j) && !occ.has(key(i, j))) options.push({ i, j });
       }
     }
-    a.idleFor = a.isDorian ? rand(5, 10) : rand(3, 10);
+    if (a.dj) {
+      // o DJ fica pela pista (o tapete) e se mexe pouco
+      const rug = options.filter(onRug);
+      if (rug.length) options = rug;
+      a.idleFor = rand(10, 18);
+    } else if (this.crazy) {
+      a.idleFor = rand(0.4, 2.2); // no modo festa ninguém para quieto
+    } else {
+      a.idleFor = a.isDorian ? rand(5, 10) : rand(3, 10);
+    }
     if (!options.length) return;
-    const target = options[Math.floor(Math.random() * options.length)];
-    const path = findPath(from, target, occ);
+    const path = findPath(from, pick(options), occ);
     if (path) a.path = path;
+  }
+
+  /** Escolhe alguém parado e faz interagir com o vizinho mais perto (ou vai até ele). */
+  private tryInteract() {
+    const now = this.t;
+    const speaking = this.isSpeaking();
+    const free = [...this.actors.values()].filter(
+      (a) => !a.path.length && a.busyUntil < now && !a.pendingWith && a.alpha >= 1 && !(a.isDorian && speaking),
+    );
+    if (free.length < 2) return;
+    const a = pick(free);
+    let best: Actor | null = null;
+    let bd = Infinity;
+    for (const b of free) {
+      if (b === a) continue;
+      const d = Math.max(Math.abs(a.i - b.i), Math.abs(a.j - b.j));
+      if (d < bd) {
+        bd = d;
+        best = b;
+      }
+    }
+    if (!best) return;
+    if (bd <= 1.01) {
+      this.interact(a, best);
+      return;
+    }
+    if (bd > 5 || a.dj) return; // o DJ não sai da pista para conversar
+    // vai até um piso livre ao lado da outra pessoa
+    const occ = this.occupied(a);
+    const around: Tile[] = [];
+    for (let di = -1; di <= 1; di++) {
+      for (let dj = -1; dj <= 1; dj++) {
+        const t = { i: Math.round(best.i) + di, j: Math.round(best.j) + dj };
+        if ((di || dj) && walkable(t.i, t.j) && !occ.has(key(t.i, t.j))) around.push(t);
+      }
+    }
+    if (!around.length) return;
+    around.sort((x, y) => Math.hypot(x.i - a.i, x.j - a.j) - Math.hypot(y.i - a.i, y.j - a.j));
+    const path = findPath({ i: Math.round(a.i), j: Math.round(a.j) }, around[0], occ);
+    if (!path) return;
+    a.path = path;
+    a.pendingWith = best.id;
+    best.busyUntil = now + path.length / SPEED + 1.5; // a outra pessoa espera
+  }
+
+  private arrive(a: Actor) {
+    const b = a.pendingWith ? this.actors.get(a.pendingWith) : undefined;
+    a.pendingWith = null;
+    if (b && !b.path.length && Math.max(Math.abs(a.i - b.i), Math.abs(a.j - b.j)) <= 1.01) this.interact(a, b);
+    else a.idleFor = rand(2, 5);
+  }
+
+  /** Conversa com balõezinhos, "toca aqui" ou dança a dois (na festa). */
+  private interact(a: Actor, b: Actor) {
+    const now = this.t;
+    const ax = tileCenter(a.i, a.j).x;
+    const bx = tileCenter(b.i, b.j).x;
+    a.facing = 'front';
+    b.facing = 'front';
+    if (ax !== bx) {
+      a.flip = bx < ax; // vira para o outro
+      b.flip = ax < bx;
+    }
+    let kind = pick(this.party ? (['chat', 'dance', 'five'] as const) : (['chat', 'chat', 'five'] as const));
+    if (kind === 'five' && (a.dj || b.dj)) kind = 'chat'; // a mão do DJ está ocupada com a caixa
+    if (kind === 'chat') {
+      const [e1, e2] = pick(EMOTE_PAIRS);
+      a.emote = { kind: e1, at: now, until: now + 1.8 };
+      b.emote = { kind: e2, at: now + 0.9, until: now + 2.7 };
+      a.busyUntil = b.busyUntil = now + 2.8;
+    } else if (kind === 'five') {
+      a.highfive = b.highfive = 0.9;
+      const pa = tileCenter(a.i, a.j);
+      const pb = tileCenter(b.i, b.j);
+      this.sparks.push({ x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 - 30, born: now + 0.25 });
+      a.busyUntil = b.busyUntil = now + 1.4;
+    } else {
+      a.emote = { kind: 'note', at: now, until: now + 1.6 };
+      b.emote = { kind: 'note', at: now + 0.4, until: now + 2 };
+      a.busyUntil = b.busyUntil = now + 3.5;
+    }
+    a.idleFor = Math.max(a.idleFor, rand(3, 6));
+    b.idleFor = Math.max(b.idleFor, rand(3, 6));
   }
 
   private onPointer = (e: PointerEvent) => {
@@ -305,13 +491,14 @@ export class RoomEngine {
     const y = ((e.clientY - r.top) / r.height) * H;
     for (const a of this.sorted().reverse()) {
       const p = tileCenter(a.i, a.j);
-      if (x >= p.x - 10 && x <= p.x + 10 && y >= p.y - 42 && y <= p.y + 3) {
+      const right = a.dj ? 24 : 10; // o DJ inclui a caixa de som
+      if (x >= p.x - 10 && x <= p.x + right && y >= p.y - 42 && y <= p.y + 3) {
         if (a.isDorian) {
           a.wave = 1;
           this.onDorianTap?.();
         } else {
           this.tip = { id: a.id, until: this.t + 2.5 };
-          this.ui.tip.textContent = a.id === this.myPid ? `${a.name} (você)` : a.name;
+          this.ui.tip.textContent = a.id === this.myPid ? `${a.name} (você)` : a.dj ? `${a.name} 🔊` : a.name;
         }
         return;
       }
@@ -322,6 +509,7 @@ export class RoomEngine {
     const path = findPath({ i: Math.round(who.i), j: Math.round(who.j) }, t, new Set());
     if (path) {
       who.path = path;
+      who.pendingWith = null;
       who.idleFor = rand(8, 14);
       this.mark = { ...t, until: this.t + 0.6 };
     }
@@ -353,7 +541,8 @@ export class RoomEngine {
       if (f.x > W + 2) f.x = 0;
     }
 
-    const speaking = !!this.speech && this.speech.shown < this.speech.text.length;
+    const now = this.t;
+    const speaking = this.isSpeaking();
     for (const a of this.actors.values()) {
       a.alpha = Math.min(1, a.alpha + dt * 2);
       a.blinkIn -= dt;
@@ -363,6 +552,8 @@ export class RoomEngine {
         a.blinkIn = rand(2, 5);
       }
       a.wave = Math.max(0, a.wave - dt);
+      a.highfive = Math.max(0, a.highfive - dt);
+      if (a.emote && now > a.emote.until) a.emote = null;
       if (a.path.length) {
         const target = a.path[0];
         const di = target.i - a.i;
@@ -372,25 +563,84 @@ export class RoomEngine {
         const sy = di + dj;
         a.facing = sy < -0.01 ? 'back' : 'front';
         if (Math.abs(sx) > 0.01) a.flip = sx < 0;
-        const step = SPEED * dt;
+        const step = SPEED * (this.crazy ? 1.6 : 1) * dt;
+        a.walkT += dt;
         if (dist <= step) {
           a.i = target.i;
           a.j = target.j;
           a.path.shift();
-          if (!a.path.length) a.facing = 'front';
+          if (!a.path.length) {
+            a.facing = 'front';
+            if (a.pendingWith) this.arrive(a);
+          }
         } else {
           a.i += (di / dist) * step;
           a.j += (dj / dist) * step;
         }
-        a.walkT += dt;
       } else {
         a.walkT = 0;
-        if (!(a.isDorian && (speaking || a.wave > 0))) {
+        const busy = a.busyUntil > now || (a.isDorian && (speaking || a.wave > 0));
+        if (!busy) {
           a.idleFor -= dt;
           if (a.idleFor <= 0) this.wander(a);
         }
       }
     }
+
+    // interações entre os bonecos: com mais gente na sala, acontecem mais vezes
+    this.nextChat -= dt;
+    if (this.nextChat <= 0) {
+      this.tryInteract();
+      const n = this.actors.size;
+      this.nextChat = this.crazy ? rand(0.3, 0.9) : n > 14 ? rand(0.6, 1.6) : n > 6 ? rand(1.2, 2.6) : rand(2, 4);
+    }
+
+    // festa: notas saindo da caixa de som (e, no modo festa, da cabeça de qualquer um)
+    if ((this.party || this.crazy) && !this.reduced) {
+      this.noteTimer -= dt;
+      if (this.noteTimer <= 0) {
+        this.noteTimer = BEAT * 0.9;
+        for (const a of this.actors.values()) {
+          if (!a.dj) continue;
+          const p = tileCenter(a.i, a.j);
+          this.floaters.push({ x: p.x + 14 + rand(-3, 3), y: p.y - 34, vx: rand(-5, 9), vy: rand(-17, -11), born: now, img: pick(this.noteImgs) });
+        }
+        if (this.crazy) {
+          const a = pick([...this.actors.values()]);
+          const p = tileCenter(a.i, a.j);
+          this.floaters.push({ x: p.x + rand(-6, 4), y: p.y - 46, vx: rand(-8, 8), vy: rand(-18, -12), born: now, img: pick(this.noteImgs) });
+        }
+      }
+    }
+
+    // modo festa: frases em balõezinhos, várias ao mesmo tempo
+    if (this.crazy) {
+      for (const s of this.slots) {
+        if (s.actor && (now > s.until || !this.actors.has(s.actor))) {
+          s.actor = null;
+          s.el.style.opacity = '0';
+        }
+      }
+      this.nextLine -= dt;
+      const free = this.slots.find((s) => !s.actor);
+      if (this.nextLine <= 0 && free) {
+        const taken = new Set(this.slots.map((s) => s.actor));
+        const who = [...this.actors.values()].filter((a) => !a.isDorian && !taken.has(a.id));
+        if (who.length) {
+          free.actor = pick(who).id;
+          free.until = now + rand(1.6, 2.4);
+          free.el.textContent = pick(CRAZY_LINES);
+          free.el.style.opacity = '1';
+        }
+        this.nextLine = rand(0.3, 0.75);
+      }
+    }
+    for (const f of this.floaters) {
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+    }
+    this.floaters = this.floaters.filter((f) => now - f.born < 1.8);
+    this.sparks = this.sparks.filter((s) => now - s.born < 0.6);
 
     if (this.speech) {
       const s = this.speech;
@@ -419,9 +669,22 @@ export class RoomEngine {
       const f = seq[Math.floor(a.walkT * 8) % 4];
       return a.facing === 'back' ? a.sprite.back[f] : a.sprite.front[f];
     }
+    if (a.highfive > 0) return a.sprite.front[Math.floor(a.highfive * 6) % 2 ? 'wave1' : 'wave2'];
+    if (a.isDorian && this.isSpeaking()) return a.sprite.front[Math.floor(this.t * 9) % 2 ? 'talk' : 'stand'];
     if (a.wave > 0) return a.sprite.front[Math.floor(a.wave * 5) % 2 ? 'wave1' : 'wave2'];
-    if (a.isDorian && this.speech && this.speech.shown < this.speech.text.length) {
-      return a.sprite.front[Math.floor(this.t * 9) % 2 ? 'talk' : 'stand'];
+    if (a.dj && a.sprite.dance) {
+      // requebra até o chão e sobe, duas posições por batida
+      return a.sprite.dance[DJ_STEPS[Math.floor(this.t / (BEAT / 2)) % DJ_STEPS.length]];
+    }
+    if (this.crazy) {
+      // modo festa: braços para cima e para baixo, duas vezes por batida
+      const seq = ['grooveA', 'wave1', 'grooveB', 'wave2'] as const;
+      return a.sprite.front[seq[(Math.floor(this.t / (BEAT / 2)) + a.phase * 2) % 4]];
+    }
+    if (this.party || a.busyUntil > this.t) {
+      // os outros dançam no ritmo, mais tranquilos
+      const beat = (Math.floor(this.t / BEAT) + a.phase) % 2;
+      if (this.party || a.emote?.kind === 'note') return a.sprite.front[beat ? 'grooveA' : 'grooveB'];
     }
     const f: FrontFrame = a.blinkFor > 0 ? 'blink' : 'stand';
     return a.sprite.front[f];
@@ -429,6 +692,7 @@ export class RoomEngine {
 
   private draw() {
     const c = this.ctx;
+    const now = this.t;
     c.globalAlpha = 1;
     c.fillStyle = ROOM.bgTop;
     c.fillRect(0, 0, W, 64);
@@ -437,7 +701,7 @@ export class RoomEngine {
     c.fillStyle = ROOM.bgBottom;
     c.fillRect(0, 136, W, H - 136);
     for (const s of this.stars) {
-      c.fillStyle = Math.sin(this.t * 2 + s.p) > 0.3 ? '#ffffff' : '#6f68a8';
+      c.fillStyle = Math.sin(now * 2 + s.p) > 0.3 ? '#ffffff' : '#6f68a8';
       c.fillRect(s.x, s.y, 1, 1);
     }
     c.drawImage(this.moon, 174, 54);
@@ -448,11 +712,12 @@ export class RoomEngine {
 
     c.drawImage(this.room.canvas, 0, 0);
 
-    // luzinhas das paredes
-    const tick = Math.floor(this.t * 2.5);
+    // luzinhas das paredes (piscam mais rápido na festa)
+    const festa = this.party || this.crazy;
+    const tick = Math.floor(now * (festa ? 6 : 2.5));
     this.room.lights.forEach((l, k) => {
       const on = (tick + k) % 4 !== 0;
-      const col = LIGHT_COLORS[l.color];
+      const col = LIGHT_COLORS[(l.color + (festa ? tick : 0)) % LIGHT_COLORS.length];
       if (on) {
         c.globalAlpha = 0.28;
         c.fillStyle = col;
@@ -463,10 +728,22 @@ export class RoomEngine {
       c.fillRect(l.x - 1, l.y, 2, 2);
     });
     this.room.treeLights.forEach((l, k) => {
-      const on = Math.sin(this.t * 3 + k * 1.7) > -0.2;
+      const on = Math.sin(now * 3 + k * 1.7) > -0.2;
       c.fillStyle = on ? '#fff7c2' : ROOM.treeB;
       c.fillRect(l.x, l.y, 1, 1);
     });
+
+    // luzes da pista passeando pelo chão
+    if (festa) {
+      c.globalAlpha = 0.22;
+      this.spots.forEach((img, k) => {
+        const i = 3.5 + 2.4 * Math.sin(now * 0.7 + k * 2.1);
+        const j = 3.5 + 2.4 * Math.cos(now * 0.9 + k * 1.3);
+        const p = tileCenter(i, j);
+        c.drawImage(img, Math.round(p.x - 24), Math.round(p.y - 20));
+      });
+      c.globalAlpha = 1;
+    }
 
     if (this.mark) {
       const m = tileCenter(this.mark.i, this.mark.j);
@@ -475,7 +752,8 @@ export class RoomEngine {
       c.globalAlpha = 1;
     }
 
-    for (const a of this.sorted()) {
+    const sorted = this.sorted();
+    for (const a of sorted) {
       const p = tileCenter(a.i, a.j);
       const x = Math.round(p.x);
       const y = Math.round(p.y);
@@ -483,21 +761,49 @@ export class RoomEngine {
       c.drawImage(this.shadow, x - 8, y - 3);
       c.globalAlpha = a.alpha;
       const img = this.frameFor(a);
-      if (a.flip) {
+      const ax = a.sprite.anchorX;
+      // modo festa: pulinhos e meia-volta a cada batida
+      const wild = this.crazy && !a.dj && !a.path.length && !(a.isDorian && this.isSpeaking());
+      const beat = Math.floor(now / BEAT) + a.phase;
+      const jump = wild ? Math.round(Math.abs(Math.sin((now / BEAT + a.phase * 0.5) * Math.PI)) * 3) : 0;
+      const flip = wild ? beat % 2 === 0 : a.flip;
+      if (flip && !a.dj) {
         c.save();
         c.translate(x, 0);
         c.scale(-1, 1);
-        c.drawImage(img, -ANCHOR_X, y - ANCHOR_Y);
+        c.drawImage(img, -ax, y - ANCHOR_Y - jump);
         c.restore();
       } else {
-        c.drawImage(img, x - ANCHOR_X, y - ANCHOR_Y);
+        c.drawImage(img, x - ax, y - ANCHOR_Y - jump);
       }
       c.globalAlpha = 1;
       if (a.id === this.myPid) {
-        const bounce = Math.round(Math.sin(this.t * 6) * 1.5);
+        const bounce = Math.round(Math.sin(now * 6) * 1.5);
         c.drawImage(this.arrow, x - 4, y - ANCHOR_Y - 9 + bounce);
       }
     }
+
+    // balõezinhos por cima de todo mundo
+    for (const a of sorted) {
+      const e = a.emote;
+      if (!e || now < e.at) continue;
+      const life = now - e.at;
+      const p = tileCenter(a.i, a.j);
+      c.globalAlpha = Math.min(1, (e.until - now) / 0.3);
+      c.drawImage(this.emotes[e.kind], Math.round(p.x - 7), Math.round(p.y - ANCHOR_Y - 13 - Math.min(3, life * 12)));
+    }
+    c.globalAlpha = 1;
+
+    for (const s of this.sparks) {
+      if (now < s.born) continue;
+      c.globalAlpha = 1 - (now - s.born) / 0.6;
+      c.drawImage(this.spark, Math.round(s.x - 5), Math.round(s.y - 5));
+    }
+    for (const f of this.floaters) {
+      c.globalAlpha = Math.max(0, 1 - (now - f.born) / 1.8);
+      c.drawImage(f.img, Math.round(f.x), Math.round(f.y));
+    }
+    c.globalAlpha = 1;
 
     for (const b of this.confetti) {
       c.fillStyle = b.c;
@@ -534,6 +840,16 @@ export class RoomEngine {
     const tag = this.ui.dorianTag;
     tag.style.transform = `translate(${Math.round(headX - tag.offsetWidth / 2)}px, ${Math.round(headY - tag.offsetHeight - 2)}px)`;
     tag.style.opacity = s ? '0' : '1';
+
+    // falas do modo festa em cima de cada um
+    for (const slot of this.slots) {
+      const a = slot.actor ? this.actors.get(slot.actor) : undefined;
+      if (!a) continue;
+      const p = tileCenter(a.i, a.j);
+      const el = slot.el;
+      const left = Math.max(2, Math.min(cw - el.offsetWidth - 2, p.x * scale - el.offsetWidth / 2));
+      el.style.transform = `translate(${Math.round(left)}px, ${Math.round((p.y - ANCHOR_Y - 4) * scale - el.offsetHeight)}px)`;
+    }
 
     const tipEl = this.ui.tip;
     const ta = this.tip && this.actors.get(this.tip.id);

@@ -152,18 +152,6 @@ textarea {
   cursor: pointer;
 }
 
-.room__hint {
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  font-size: 12px;
-  font-weight: 800;
-  color: #ffffffd0;
-  background: #0008;
-  padding: 2px 7px;
-  pointer-events: none;
-}
-
 .bubble {
   position: absolute;
   left: 0;
@@ -234,6 +222,30 @@ textarea {
 
 .nametag--boss {
   color: var(--yellow);
+}
+
+/* falas dos bonecos no modo festa */
+.chatter {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  padding: 1px 6px 2px;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 #0005;
+  pointer-events: none;
+  transition: opacity 0.15s;
+  z-index: 2;
+}
+
+.iconbtn[aria-pressed='true'] {
+  background: var(--green);
 }
 
 /* ---------- painel e janelas ---------- */

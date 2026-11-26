@@ -12,12 +12,16 @@ export interface RoomHandle {
 interface Props {
   people: PublicPerson[];
   myPid: string | null;
+  party?: boolean; // modo festa: todo mundo dança e fala
   onDorianTap?: () => void;
   onBlip?: () => void;
   ref?: Ref<RoomHandle>;
 }
 
-export default function Room({ people, myPid, onDorianTap, onBlip, ref }: Props) {
+const CHATTER_SLOTS = 6;
+
+export default function Room({ people, myPid, party = false, onDorianTap, onBlip, ref }: Props) {
+  const chatterRefs = useRef<HTMLDivElement[]>([]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
@@ -39,6 +43,7 @@ export default function Room({ people, myPid, onDorianTap, onBlip, ref }: Props)
       tail: tailRef.current!,
       dorianTag: tagRef.current!,
       tip: tipRef.current!,
+      chatter: chatterRefs.current,
     });
     engine.onDorianTap = () => handlers.current.onDorianTap?.();
     engine.onBlip = () => handlers.current.onBlip?.();
@@ -59,6 +64,10 @@ export default function Room({ people, myPid, onDorianTap, onBlip, ref }: Props)
   useEffect(() => {
     engineRef.current?.setMe(myPid);
   }, [myPid]);
+
+  useEffect(() => {
+    engineRef.current?.setCrazy(party);
+  }, [party]);
 
   useImperativeHandle(
     ref,
@@ -93,12 +102,20 @@ export default function Room({ people, myPid, onDorianTap, onBlip, ref }: Props)
         ★ Dorian
       </div>
       <div ref={tipRef} className="nametag" aria-hidden="true" style={{ opacity: 0 }} />
+      {Array.from({ length: CHATTER_SLOTS }, (_, k) => (
+        <div
+          key={k}
+          ref={(el) => {
+            if (el) chatterRefs.current[k] = el;
+          }}
+          className="chatter"
+          aria-hidden="true"
+          style={{ opacity: 0 }}
+        />
+      ))}
       <p className="sr-only" aria-live="polite">
         {spoken ? `Dorian diz: ${spoken}` : ''}
       </p>
-      <span className="room__hint" aria-hidden="true">
-        toque no Dorian
-      </span>
     </div>
   );
 }

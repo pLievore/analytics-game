@@ -2,6 +2,7 @@
 // de frente (parado, piscando, falando, andando, acenando) e de costas (parado, andando).
 
 import type { Look } from '@/lib/types';
+import { speakerPix } from './fx';
 import { DORIAN, EYE, HAIR_COLORS, HAT, MOUTH, OUTLINE, PANTS, SHIRTS, SHOES, SKINS, TEETH, type Tone } from './palette';
 import { Pix } from './pix';
 
@@ -39,12 +40,16 @@ interface Pose {
   bob: number;
 }
 
-export type FrontFrame = 'stand' | 'blink' | 'talk' | 'walkA' | 'walkB' | 'wave1' | 'wave2';
+export type FrontFrame = 'stand' | 'blink' | 'talk' | 'walkA' | 'walkB' | 'wave1' | 'wave2' | 'grooveA' | 'grooveB';
 export type BackFrame = 'stand' | 'walkA' | 'walkB';
+/** Requebrado do DJ: em pé, joelho dobrado e até o chão, balançando para os dois lados. */
+export type DanceFrame = 'up1' | 'up2' | 'mid1' | 'mid2' | 'low1' | 'low2';
 
 export interface AvatarSprite {
+  anchorX: number;
   front: Record<FrontFrame, HTMLCanvasElement>;
   back: Record<BackFrame, HTMLCanvasElement>;
+  dance?: Record<DanceFrame, HTMLCanvasElement>;
 }
 
 type Span = readonly [number, number, number];
@@ -151,6 +156,30 @@ function legs(p: Pix, s: Spec, pose: Legs) {
   p.rect(16, 31 + Y0, 1, rh - 1, P.shade);
   p.rect(6, 30 + lh + Y0, 4, 2, s.shoes);
   p.rect(14, 30 + rh + Y0, 4, 2, s.shoes);
+}
+
+/** Pernas do DJ descendo: 1 = joelhos dobrados, 2 = agachado até o chão. */
+function squatLegs(p: Pix, s: Spec, level: 1 | 2) {
+  const P = s.pants;
+  if (level === 1) {
+    p.rect(6, 35, 4, 5, P.base);
+    p.set(5, 37, P.base);
+    p.rect(9, 36, 1, 4, P.shade);
+    p.rect(14, 35, 4, 5, P.base);
+    p.set(18, 37, P.base);
+    p.rect(17, 36, 1, 4, P.shade);
+    p.rect(5, 40, 5, 2, s.shoes);
+    p.rect(14, 40, 5, 2, s.shoes);
+  } else {
+    p.rect(3, 34, 5, 3, P.base);
+    p.rect(16, 34, 5, 3, P.base);
+    p.rect(3, 37, 3, 3, P.base);
+    p.rect(18, 37, 3, 3, P.base);
+    p.row(36, 3, 7, P.shade);
+    p.row(36, 16, 20, P.shade);
+    p.rect(2, 40, 5, 2, s.shoes);
+    p.rect(17, 40, 5, 2, s.shoes);
+  }
 }
 
 function torso(p: Pix, s: Spec, dy: number) {
@@ -359,17 +388,86 @@ function specFor(look: Look | 'dorian'): Spec {
   };
 }
 
+// ---------- DJ: caixa de som no ombro ----------
+
+const DJ_W = 40; // sprite mais largo para caber a caixa
+const DJ_OX = 2; // onde o corpo começa dentro do sprite do DJ
+
+/** Corpo do DJ segurando a caixa com o braço direito; level 0 = em pé, 1 = joelhos dobrados, 2 = até o chão. */
+function dancerBody(s: Spec, level: 0 | 1 | 2, mouth: 'smile' | 'open', legPose: Legs = 'stand', bob = 0): Pix {
+  const p = new Pix(SPRITE_W, SPRITE_H);
+  const dy = level === 0 ? bob : level === 1 ? 4 : 8;
+  hairBackLayer(p, s, dy);
+  if (level === 0) legs(p, s, legPose);
+  else squatLegs(p, s, level);
+  torso(p, s, dy);
+  arms(p, s, dy, 'wave1');
+  head(p, s, dy);
+  face(p, s, dy, { legs: legPose, arms: 'wave1', eyes: 'open', mouth, bob: dy });
+  hairFront(p, s, dy);
+  hat(p, s, dy, 'front');
+  waveArm(p, s, dy, 'wave1');
+  p.outline(OUTLINE);
+  return p;
+}
+
+/** Junta corpo e caixa: a caixa vai primeiro, para a mão ficar por cima segurando. */
+function withSpeaker(body: Pix, dy: number, pulse: boolean, sway: number): HTMLCanvasElement {
+  const out = new Pix(DJ_W, SPRITE_H);
+  out.blit(speakerPix(pulse), DJ_OX + sway + 19, 4 + dy);
+  out.blit(body, DJ_OX + sway, 0);
+  return out.toCanvas();
+}
+
+function buildDj(s: Spec): AvatarSprite {
+  const stand = withSpeaker(dancerBody(s, 0, 'smile'), 0, false, 0);
+  const walkA = withSpeaker(dancerBody(s, 0, 'smile', 'walkA', 1), 1, false, 0);
+  const walkB = withSpeaker(dancerBody(s, 0, 'smile', 'walkB', 1), 1, true, 0);
+  const dance: Record<DanceFrame, HTMLCanvasElement> = {
+    up1: withSpeaker(dancerBody(s, 0, 'smile'), 0, false, -1),
+    up2: withSpeaker(dancerBody(s, 0, 'open'), 0, true, 1),
+    mid1: withSpeaker(dancerBody(s, 1, 'smile'), 4, false, -1),
+    mid2: withSpeaker(dancerBody(s, 1, 'open'), 4, true, 1),
+    low1: withSpeaker(dancerBody(s, 2, 'open'), 8, false, -1),
+    low2: withSpeaker(dancerBody(s, 2, 'open'), 8, true, 1),
+  };
+  return {
+    anchorX: DJ_OX + ANCHOR_X,
+    front: {
+      stand,
+      blink: stand,
+      talk: dance.up2,
+      walkA,
+      walkB,
+      wave1: dance.up1,
+      wave2: dance.up2,
+      grooveA: dance.up1,
+      grooveB: dance.up2,
+    },
+    back: { stand, walkA, walkB }, // o DJ nunca dá as costas para a pista
+    dance,
+  };
+}
+
 const cache = new Map<string, AvatarSprite>();
 
-export function buildAvatar(look: Look | 'dorian', opts: { santaHat?: boolean } = {}): AvatarSprite {
-  const key = JSON.stringify([look, opts.santaHat ?? false]);
+export function buildAvatar(look: Look | 'dorian', opts: { santaHat?: boolean; dj?: boolean } = {}): AvatarSprite {
+  const key = JSON.stringify([look, opts.santaHat ?? false, opts.dj ?? false]);
   const hit = cache.get(key);
   if (hit) return hit;
   const s = specFor(look);
   if (opts.santaHat) s.hat = 1;
+  if (opts.dj) {
+    const dj = buildDj(s);
+    cache.set(key, dj);
+    return dj;
+  }
   const base: Pose = { legs: 'stand', arms: 'stand', eyes: 'open', mouth: 'smile', bob: 0 };
   const sprite: AvatarSprite = {
+    anchorX: ANCHOR_X,
     front: {
+      grooveA: paintFront(s, { ...base, arms: 'walkA', bob: 1 }).toCanvas(),
+      grooveB: paintFront(s, { ...base, arms: 'walkB' }).toCanvas(),
       stand: paintFront(s, base).toCanvas(),
       blink: paintFront(s, { ...base, eyes: 'closed' }).toCanvas(),
       talk: paintFront(s, { ...base, mouth: 'open' }).toCanvas(),

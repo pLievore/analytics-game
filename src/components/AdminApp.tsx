@@ -386,11 +386,11 @@ export default function AdminApp() {
                   <div className="stage__phrase">{m.phrase}</div>
                 </div>
               ))}
-              <div className="stage__who">🎁 MATCH: {group.members.map((m) => m.name).join(' + ')}</div>
+              <div className="stage__who">🎁 JOIN: {group.members.map((m) => m.name).join(' + ')}</div>
             </>
           ) : (
             <button type="button" className="btn" onClick={() => setRevealed(true)}>
-              Revelar o MATCH
+              Revelar o JOIN
             </button>
           )}
           <div className="stage__nav">
