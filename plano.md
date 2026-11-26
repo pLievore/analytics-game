@@ -1,4 +1,4 @@
-🎁 O jogo: MATCH dos Dados
+🎁 O jogo: JOIN dos Dados
 Texto curto para apresentar ao time
 🎄 Desafio: encontre seu MATCH!
 Cada pessoa receberá um número e uma frase inspirada no maravilhoso mundo de Analytics & Data. 😂

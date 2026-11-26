@@ -529,12 +529,11 @@ export class RoomEngine {
       const top = Math.max(4, Math.min(ch - bh - 4, headY - bh - 10));
       b.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
       this.ui.tail.style.left = `${Math.round(Math.max(10, Math.min(bw - 16, headX - left - 5)))}px`;
-      this.ui.dorianTag.style.opacity = '0';
-    } else {
-      const tag = this.ui.dorianTag;
-      tag.style.opacity = '1';
-      tag.style.transform = `translate(${Math.round(headX - tag.offsetWidth / 2)}px, ${Math.round(headY - tag.offsetHeight - 2)}px)`;
     }
+    // a etiqueta acompanha o Dorian sempre; só some enquanto ele fala
+    const tag = this.ui.dorianTag;
+    tag.style.transform = `translate(${Math.round(headX - tag.offsetWidth / 2)}px, ${Math.round(headY - tag.offsetHeight - 2)}px)`;
+    tag.style.opacity = s ? '0' : '1';
 
     const tipEl = this.ui.tip;
     const ta = this.tip && this.actors.get(this.tip.id);

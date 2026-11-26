@@ -22,7 +22,7 @@ export type DorianMoment =
 
 export const DORIAN_LINES: Record<DorianMoment, string[]> = {
   welcome: [
-    'Bonjourr, mon ami! Bem-vindô ao MATCH dos Dadôs! 🎄',
+    'Bonjourr, mon ami! Bem-vindô ao JOIN dos Dadôs! 🎄',
     'Ohlala, mais uma pessoa na festa! Este ano tivemos muitos desáfios... e agorra tem mais um!',
     'Bonjourr! Eu sou o Dorian, chefe da Analytics. Aperrte INICIAR, allez!',
     'Bonjourr! O cadastrro vai até {prazo}. Não deixe parra a última hora, hein? Desáfio!',

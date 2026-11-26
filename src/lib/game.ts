@@ -1,4 +1,4 @@
-// Regras do MATCH dos Dados: validação do cadastro e sorteio.
+// Regras do JOIN dos Dados: validação do cadastro e sorteio.
 // Sem dependências do Next, para rodar nos testes com `node --test`.
 
 import { PAIR_PHRASES, TRIO_PHRASES, type PairPhrase } from './phrases.ts';

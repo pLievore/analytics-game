@@ -257,7 +257,7 @@ export default function MatchApp() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/pluxee_logo.png" alt="Pluxee" className="topbar__logo" width={38} height={38} />
         <div className="topbar__title">
-          MATCH dos Dados
+          JOIN dos Dados
           <small>Natal da Analytics</small>
         </div>
         <button type="button" className="iconbtn" onClick={toggleSound} aria-pressed={soundOn} aria-label={soundOn ? 'Desligar o som' : 'Ligar o som'}>
@@ -280,7 +280,7 @@ function HomeView({ total, event, onStart, onLookup }: { total: number; event: E
     <>
       <section className="hero">
         <h1 className="hero__title">
-          MATCH <span>dos</span> Dados
+          JOIN <span>dos</span> Dados
         </h1>
         <p className="hero__sub">Amigo secreto da Analytics · Natal 2026</p>
       </section>

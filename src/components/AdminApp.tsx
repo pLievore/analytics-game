@@ -132,7 +132,7 @@ export default function AdminApp() {
   if (!pwd) {
     return (
       <div className="admin">
-        <h1>🎄 Admin · MATCH dos Dados</h1>
+        <h1>🎄 Admin · JOIN dos Dados</h1>
         {msg && (
           <div className="form-error" role="alert">
             {msg.text}
@@ -166,18 +166,18 @@ export default function AdminApp() {
   const ev = st.event;
   const origin = window.location.origin;
   const invite =
-    `🎄 *MATCH dos Dados*: o amigo secreto da Analytics!\n\n` +
+    `🎄 *JOIN dos Dados*: o amigo secreto da Analytics!\n\n` +
     `Entre no link, faça seu cadastro e conte o que você quer ganhar (até ${ev.giftValue}):\n${origin}\n\n` +
     `📅 Cadastro até ${ev.deadlineLabel}\n🎲 Sorteio: ${ev.drawLabel}\n🎁 Festa: ${ev.dateLabel}, no ${ev.place}`;
   const drawnMsg =
-    `🎉 *O sorteio do MATCH dos Dados saiu!*\n\n` +
+    `🎉 *O sorteio do JOIN dos Dados saiu!*\n\n` +
     `Entre no link para ver seu código, sua frase e o presente que você vai comprar (até ${ev.giftValue}):\n${origin}\n\n` +
     `🎁 Festa: ${ev.dateLabel}, no ${ev.place}. Vamos em ordem: o A1 lê a frase, quem tiver a continuação se pronuncia e vocês trocam os presentes. Não vale perguntar só o número! 😎`;
 
   return (
     <div className="admin">
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <h1>🎄 Admin · MATCH dos Dados</h1>
+        <h1>🎄 Admin · JOIN dos Dados</h1>
         <a className="linkbtn" href="/">
           Ver a página das pessoas
         </a>
@@ -256,7 +256,7 @@ export default function AdminApp() {
         <button type="button" className="btn btn--light btn--small" onClick={() => copy(drawn ? drawnMsg : invite)}>
           📋 {drawn ? 'Copiar aviso do sorteio' : 'Copiar convite'}
         </button>
-        <button type="button" className="btn btn--light btn--small" onClick={() => download('match-dos-dados.csv', toCsv(st))}>
+        <button type="button" className="btn btn--light btn--small" onClick={() => download('join-dos-dados.csv', toCsv(st))}>
           ⬇ Baixar CSV
         </button>
         <button type="button" className="btn btn--light btn--small" disabled={busy} onClick={() => void login(pwd)}>

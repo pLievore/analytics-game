@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import AdminApp from '@/components/AdminApp';
 
 export const metadata: Metadata = {
-  title: 'Admin · MATCH dos Dados',
+  title: 'Admin · JOIN dos Dados',
   robots: { index: false, follow: false },
 };
 

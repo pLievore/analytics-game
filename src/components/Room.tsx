@@ -89,7 +89,7 @@ export default function Room({ people, myPid, onDorianTap, onBlip, ref }: Props)
         <span ref={textRef} />
         <i ref={tailRef} className="bubble__tail" />
       </div>
-      <div ref={tagRef} className="nametag nametag--boss" aria-hidden="true">
+      <div ref={tagRef} className="nametag nametag--boss" aria-hidden="true" style={{ opacity: 0 }}>
         ★ Dorian
       </div>
       <div ref={tipRef} className="nametag" aria-hidden="true" style={{ opacity: 0 }} />
